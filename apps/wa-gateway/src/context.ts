@@ -16,8 +16,8 @@ const events = new Queue<ChannelEvent>(QUEUES.channelEvents, {
   defaultJobOptions: { attempts: 10, backoff: { type: 'exponential', delay: 1000 }, removeOnComplete: 1000, removeOnFail: 5000 },
 });
 
-export function emitEvent(ev: ChannelEvent) {
-  return events.add(ev.type, ev);
+export function emitEvent(ev: ChannelEvent, delayMs = 0) {
+  return events.add(ev.type, ev, delayMs ? { delay: delayMs } : undefined);
 }
 
 export function publishLive(data: { channelId: string; qr?: string | null; pairingCode?: string | null }) {

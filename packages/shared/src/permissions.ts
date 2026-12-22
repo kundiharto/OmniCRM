@@ -142,6 +142,13 @@ export const PERMISSION_MODULES = {
       override: ['Kirim balasan walau terdeteksi kata kasar (setelah konfirmasi)', 'g'],
     },
   },
+  calls: {
+    label: 'Panggilan WhatsApp',
+    actions: {
+      view: ['Lihat riwayat panggilan masuk (tak terjawab/ditolak)', 'g'],
+      manage: ['Atur tolak otomatis, balasan & pengecualian panggilan', 's'],
+    },
+  },
   channels: {
     label: 'Channel',
     actions: {

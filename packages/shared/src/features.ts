@@ -237,15 +237,23 @@ export const FEATURES: FeatureDef[] = [
     },
   },
   {
-    id: 'channels', label: 'Channel & koneksi WhatsApp', kind: 'module', adr: '0014', perms: ['channels'], routes: ['channels.ts', 'wa-session.ts', 'livechat.ts', 'webhooks.ts'],
+    id: 'calls', label: 'Panggilan WhatsApp', kind: 'module', adr: '0047', perms: ['calls'], routes: ['calls.ts'], pages: ['CallsSettings.tsx'],
+    menu: [{ to: '/settings/calls', perm: 'calls.view' }], tables: ['call_events'],
+    caps: {
+      audit: AUDIT('calls.ts', "audit\\("), notifications: NOTIF('call.missed'),
+      config: yes('tolak otomatis, balasan, jeda & pengecualian', 'packages/shared/src/settings.ts', "group: 'panggilan'"),
+    },
+  },
+  {
+    id: 'channels', label: 'Channel & koneksi WhatsApp', kind: 'module', adr: '0014', perms: ['channels'], routes: ['channels.ts', 'wa-session.ts', 'livechat.ts', 'webhooks.ts', 'wa-business.ts'],
     publicRoutes: {
       'POST /livechat/:channelId/session': 'widget live chat publik; id channel + anti-spam', 'POST /livechat/:channelId/messages': 'sesi livechat pengunjung', 'GET /livechat/:channelId/messages': 'sesi livechat pengunjung',
       'GET /livechat/:channelId/widget.js': 'skrip widget publik statis', 'GET /webhooks/:type/:id': 'verifikasi webhook penyedia (token verifikasi)', 'POST /webhooks/:type/:id': 'tanda tangan webhook penyedia diverifikasi',
       'GET /public-files/:exp/:sig/*': 'URL bertanda tangan HMAC berkedaluwarsa',
     },
     pages: ['WhatsAppManage.tsx'], menu: [{ to: '/settings/channels', perm: null, why: 'daftar dibatasi per akses channel di server (channels.view)' }, { to: '/settings/whatsapp', perm: 'channels.wa_manage' }],
-    tables: ['channels', 'channel_members', 'wa_auth_keys'],
-    caps: { audit: AUDIT('wa-session.ts'), notifications: NOTIF('channel.disconnected'), config: N('tidak ada parameter tuning') },
+    tables: ['channels', 'channel_members', 'wa_auth_keys', 'wa_labels', 'wa_label_chats'],
+    caps: { audit: AUDIT('wa-session.ts'), notifications: NOTIF('channel.disconnected'), config: yes('mode sinkron label', 'packages/shared/src/settings.ts', "group: 'walabel'") },
   },
   {
     id: 'developers', label: 'Integrasi, API & link WhatsApp', kind: 'module', adr: '0017', perms: ['developers', 'marketing'], routes: ['integrations.ts', 'public-api.ts'],
@@ -308,6 +316,7 @@ export const FEATURES: FeatureDef[] = [
     sessionRoutes: {
       'POST /uploads': 'unggahan milik workspace pengguna; akses berkas lewat URL bertanda tangan', 'GET /files/*': 'berkas dicek kepemilikan workspace',
       'POST /simulator/inbound': 'hanya aktif di pengembangan (ENABLE_SIMULATOR)',
+      'POST /simulator/call': 'hanya aktif di pengembangan (ENABLE_SIMULATOR)',
       ...Object.fromEntries(['GET /regions', 'GET /regions/meta', 'GET /regions/search', 'GET /regions/labels', 'GET /regions/postal/:postal', 'GET /regions/:code'].map((r) => [r, 'data wilayah publik Indonesia (bukan data pelanggan)'])),
     },
     pages: ['org/Health.tsx'], tables: ['regions', 'region_meta'],

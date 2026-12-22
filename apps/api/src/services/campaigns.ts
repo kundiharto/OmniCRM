@@ -16,6 +16,7 @@ import { emitWebhook } from './webhooks.ts';
 import { onOptOut } from './automation.ts';
 import { nextAllowed } from './quiet-hours.ts';
 import { ensureConversation } from './conversation-start.ts';
+import { massSendBlock } from './wa-business.ts';
 import { getChannel } from './ingest.ts';
 import { friendlyStatusError, queueJobId } from './status-helpers.ts';
 import { sendMessage } from './outbound.ts';
@@ -66,6 +67,8 @@ async function processRecipient(c: Campaign, r: Recipient) {
   const channel = await getChannel(c.channelId);
   if (!channel) return pause(c, 'Channel tidak ditemukan');
   if (channel.type === 'wa_baileys' && channel.connStatus !== 'connected') return pause(c, 'WhatsApp tidak terhubung');
+  const blocked = await massSendBlock(channel);
+  if (blocked) return pause(c, blocked);
   const vars = { nama: r.name ?? '', name: r.name ?? '', ...r.vars };
   const text = renderVariables(c.body, vars);
 
@@ -180,6 +183,7 @@ async function tickSequences() {
       const channel = await getChannel(s.channelId);
       const [contact] = await db.select().from(contacts).where(eq(contacts.id, e.contactId));
       if (!channel || !contact) continue;
+      if (await massSendBlock(channel)) continue; // ditunda: dicoba lagi setelah pembatasan selesai
       if (s.category === 'marketing' && contact.verificationStatus !== 'verified') {
         await db.update(sequenceEnrollments).set({ status: 'stopped', stoppedReason: 'belum_diverifikasi' }).where(eq(sequenceEnrollments.id, e.id));
         continue;

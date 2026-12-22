@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Copy, Link2, LogOut, Plus, RefreshCw, Shield, UserRound, Users } from 'lucide-react';
+import { Ban, Copy, Link2, LogOut, Plus, RefreshCw, Shield, Tags, UserRound, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Empty, Modal, PageSkeleton, ListSkeleton } from '../components/ui';
 import { api, fileUrl, uploadFile, type Channel } from '../lib/api';
 import { toastError, useUi } from '../lib/store';
-import { hint } from '@omni/shared';
+import { hint, type WaLabelMode } from '@omni/shared';
 import { ActionHint } from '../components/ActionHint';
 
 const info = (t: string) => useUi.getState().toast(t, 'info');
@@ -25,7 +25,7 @@ export function WhatsAppManageTab() {
   const list = (channels.data ?? []).filter((c) => c.type === 'wa_baileys');
   const [channelId, setChannelId] = useState('');
   const ch = list.find((c) => c.id === channelId) ?? list[0];
-  const [tab, setTab] = useState<'profile' | 'privacy' | 'groups'>('groups');
+  const [tab, setTab] = useState<'profile' | 'privacy' | 'groups' | 'labels'>('groups');
   if (channels.data && !list.length) return <Empty icon={<Users size={36} />} title="Belum ada channel WhatsApp (scan QR)" actions={hint('channel.no_whatsapp').actions} />;
   if (!ch) return <PageSkeleton cards={0} />;
   const t = (k: typeof tab, label: string, icon: React.ReactNode) => (
@@ -39,9 +39,12 @@ export function WhatsAppManageTab() {
         {list.length > 1 && <select className="input w-56" value={ch?.id} onChange={(e) => setChannelId(e.target.value)}>{list.map((c) => <option key={c.id} value={c.id}>{c.name} {c.displayIdentifier ?? ''}</option>)}</select>}
         {t('groups', 'Grup', <Users size={14} />)}
         {t('profile', 'Profil', <UserRound size={14} />)}
+        {t('labels', 'Label', <Tags size={14} />)}
         {t('privacy', 'Privasi & blokir', <Shield size={14} />)}
       </div>
-      {ch.connStatus !== 'connected' ? (
+      {tab === 'labels' ? (
+        <LabelsPanel channelId={ch.id} connected={ch.connStatus === 'connected'} />
+      ) : ch.connStatus !== 'connected' ? (
         <ActionHint code="channel.wa_disconnected" params={{ id: ch.id, name: ch.name }} />
       ) : tab === 'profile' ? (
         <ProfilePanel channelId={ch.id} />
@@ -51,6 +54,51 @@ export function WhatsAppManageTab() {
         <GroupsPanel channelId={ch.id} />
       )}
     </>
+  );
+}
+
+interface LabelRow { labelId: string; name: string | null; tagId: string | null; tagName: string | null; chats: number }
+const LABEL_MODE: Record<WaLabelMode, string> = { off: 'Sinkron mati. Label di HP belum memengaruhi tag kontak.', in: 'Label dari HP diterapkan sebagai tag kontak.', both: 'Label di HP dan tag kontak disamakan dua arah.' };
+
+/** Pasangan label WhatsApp Business ↔ tag kontak (ADR-0048). */
+function LabelsPanel({ channelId, connected }: { channelId: string; connected: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['wa-labels', channelId], queryFn: () => api<{ labels: LabelRow[]; mode: WaLabelMode }>(`/channels/${channelId}/labels`), refetchInterval: 15_000 });
+  const tags = useQuery({ queryKey: ['tags'], queryFn: () => api<{ id: string; name: string }[]>('/tags') });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['wa-labels', channelId] });
+  const link = useMutation({ mutationFn: (v: { labelId: string; tagId: string | null }) => api(`/channels/${channelId}/labels/${encodeURIComponent(v.labelId)}`, { method: 'PATCH', body: { tagId: v.tagId } }), onSuccess: refresh, onError: toastError });
+  const reread = useMutation({ mutationFn: () => api(`/channels/${channelId}/labels/reread`, { method: 'POST' }), onSuccess: () => (info('Label sedang dibaca dari HP'), refresh()), onError: toastError });
+  if (q.isError) return <p className="text-sm text-red-600">Label gagal dimuat. <button className="underline" onClick={() => void q.refetch()}>Coba lagi</button></p>;
+  if (!q.data) return <ListSkeleton />;
+  const used = new Set(q.data.labels.map((l) => l.tagId).filter(Boolean));
+  return (
+    <div className="space-y-4">
+      <ActionHint tone="info" actions={[{ label: 'Atur sinkron label', to: '/settings/config?key=walabel.mode' }]}>{LABEL_MODE[q.data.mode]}</ActionHint>
+      <div className="card">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
+          <h2 className="text-sm font-semibold text-slate-900">Label dan tag</h2>
+          <button className="btn-outline ml-auto text-xs" disabled={!connected || reread.isPending} title={connected ? undefined : 'WhatsApp belum terhubung'} onClick={() => reread.mutate()}><RefreshCw size={14} className={reread.isPending ? 'animate-spin' : ''} /> Baca ulang dari HP</button>
+        </div>
+        {q.data.labels.length === 0 ? (
+          <p className="p-4 text-sm text-slate-500">Belum ada label. Label hanya tersedia di WhatsApp Business. Bila di HP sudah ada label, tekan “Baca ulang dari HP”.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {q.data.labels.map((l) => (
+              <li key={l.labelId} className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <span className="font-medium text-slate-900">{l.name ?? `Label tanpa nama (${l.labelId})`}</span>
+                  <span className="ml-2 text-xs text-slate-500">{l.chats} chat</span>
+                </div>
+                <select className="input w-full sm:w-56" aria-label={`Tag untuk label ${l.name ?? l.labelId}`} value={l.tagId ?? ''} disabled={link.isPending} onChange={(e) => link.mutate({ labelId: l.labelId, tagId: e.target.value || null })}>
+                  <option value="">Tidak dipasangkan</option>
+                  {tags.data?.filter((t) => t.id === l.tagId || !used.has(t.id)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 

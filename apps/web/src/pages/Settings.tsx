@@ -1,7 +1,7 @@
 import { Gate } from '../components/RouteGate';
 import { LiveChatSetup } from '../components/LiveChatSetup';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Activity, Megaphone, Truck, Bell, Database, Lock, Network, ShieldCheck, Archive, Code2, Route as RouteIcon, Wand2, ListPlus, KeyRound, ScrollText, Link2, MessageCircle, LogOut, MapPin, Plug, Plus, QrCode, RefreshCw, Send, Settings2, ShieldAlert, SlidersHorizontal, Trash2, Upload, UserRound, Users, X, Zap } from 'lucide-react';
+import { ArrowLeftRight, Activity, Megaphone, Truck, Bell, Database, Lock, Network, ShieldCheck, Archive, Code2, Route as RouteIcon, Wand2, ListPlus, KeyRound, ScrollText, Link2, MessageCircle, Phone, LogOut, MapPin, Plug, Plus, QrCode, RefreshCw, Send, Settings2, ShieldAlert, SlidersHorizontal, Trash2, Upload, UserRound, Users, X, Zap } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ContactSyncTab } from '../components/ContactSyncSettings';
@@ -21,6 +21,7 @@ import { CommerceSettingsTab } from './CommerceSettings';
 import { AdsSettingsTab } from './AdsSettings';
 import { WhatsAppManageTab } from './WhatsAppManage';
 import { ContactFieldsTab } from './ContactFields';
+import { CallsTab } from './CallsSettings';
 import { ProfanityTab } from './ProfanitySettings';
 import { AuditTab, TrashTab } from './Governance';
 import { MacrosTab, TeamRoutingTab } from './TeamRouting';
@@ -104,6 +105,11 @@ export function SettingsPage({ me }: { me: Me }) {
             <ShieldAlert size={16} /> Kata kasar
           </NavLink>
         )}
+        {can(me, 'calls.view') && (
+          <NavLink to="/settings/calls" className={tab}>
+            <Phone size={16} /> Panggilan
+          </NavLink>
+        )}
         {can(me, 'channels.wa_manage') && (
           <NavLink to="/settings/whatsapp" className={tab}>
             <MessageCircle size={16} /> WhatsApp
@@ -165,6 +171,7 @@ export function SettingsPage({ me }: { me: Me }) {
             <Route path="links" element={<Gate me={me} to="/settings/links"><LinksTab /></Gate>} />
             <Route path="whatsapp" element={<Gate me={me} to="/settings/whatsapp"><WhatsAppManageTab /></Gate>} />
             <Route path="fields" element={<Gate me={me} to="/settings/fields"><ContactFieldsTab /></Gate>} />
+            <Route path="calls" element={<Gate me={me} to="/settings/calls"><CallsTab me={me} /></Gate>} />
             <Route path="profanity" element={<Gate me={me} to="/settings/profanity"><ProfanityTab me={me} /></Gate>} />
             <Route path="trash" element={<Gate me={me} to="/settings/trash"><TrashTab me={me} /></Gate>} />
             <Route path="macros" element={<Gate me={me} to="/settings/macros"><MacrosTab me={me} /></Gate>} />

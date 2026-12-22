@@ -48,6 +48,8 @@ export const DENY_TABLES = new Set([
   'contact_insights', 'contact_addresses', 'companies',
   // Filter kata kasar (ADR-0042): daftar kata kustom hanya diubah lewat rute /profanity (audit & izin profanity.manage)
   'profanity_terms',
+  // Label WhatsApp (ADR-0048): cermin data HP, dikelola mesin sinkron; aturan cukup memakai tag kontak
+  'wa_labels', 'wa_label_chats',
   // Sinkron kontak (ADR-0040): kredensial terenkripsi & tautan penyedia
   'contact_sync_accounts', 'contact_external_links',
   // Kalender & booking (ADR-0032): kredensial, token, dan jadwal pribadi; perubahan booking hanya lewat services/booking.ts
@@ -68,7 +70,7 @@ const MODEL_LABELS: Record<string, [string, string]> = {
   campaigns: ['Kampanye (blast)', 'Kampanye'], campaign_recipients: ['Penerima kampanye', 'Kampanye'], sequences: ['Sequence follow-up', 'Kampanye'], sequence_enrollments: ['Peserta sequence', 'Kampanye'], status_posts: ['Status WhatsApp', 'Kampanye'], lifecycle_rules: ['Aturan siklus hidup', 'Kampanye'], lifecycle_runs: ['Kiriman siklus hidup', 'Kampanye'],
   service_forms: ['Formulir layanan', 'Otomasi'], service_records: ['Data formulir / pesanan layanan', 'Otomasi'], automation_rules: ['Auto-reply kata kunci', 'Otomasi'], flows: ['Alur percakapan', 'Otomasi'], flow_sessions: ['Sesi alur', 'Otomasi'], automation_runs: ['Log keputusan otomasi', 'Otomasi'],
   ai_extractions: ['Temuan AI dari chat', 'AI'], ai_fact_corrections: ['Koreksi fakta AI', 'AI'], kb_documents: ['Dokumen pengetahuan', 'AI'], ai_simulations: ['Simulasi AI', 'AI'], ai_assistant_profiles: ['Profil asisten AI', 'AI'],
-  spam_events: ['Spam ditahan', 'Keamanan'], spam_rules: ['Aturan anti-spam', 'Keamanan'], spam_lists: ['Blacklist/whitelist', 'Keamanan'], group_rules: ['Aturan anti-spam grup', 'Keamanan'], group_moderation_actions: ['Tindakan moderasi grup', 'Keamanan'], profanity_events: ['Deteksi kata kasar', 'Keamanan'],
+  spam_events: ['Spam ditahan', 'Keamanan'], spam_rules: ['Aturan anti-spam', 'Keamanan'], spam_lists: ['Blacklist/whitelist', 'Keamanan'], group_rules: ['Aturan anti-spam grup', 'Keamanan'], group_moderation_actions: ['Tindakan moderasi grup', 'Keamanan'], profanity_events: ['Deteksi kata kasar', 'Keamanan'], call_events: ['Panggilan WhatsApp', 'Inbox'],
   channels: ['Channel', 'Sistem'], wa_links: ['Link & widget WhatsApp', 'Sistem'],
 };
 const COL_LABELS: Record<string, string> = {

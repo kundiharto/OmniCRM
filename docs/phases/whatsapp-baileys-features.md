@@ -1,6 +1,6 @@
 # Cakupan fitur WhatsApp (Baileys) vs baileys.wiki/features
 
-- **Diperbarui:** 2026-12-07 · Baileys 7.2.4 · ADR-0016, ADR-0046
+- **Diperbarui:** 2026-12-22 · Baileys 7.2.4 · ADR-0016, ADR-0046, ADR-0047, ADR-0048
 - Sumber daftar: halaman Messaging, Media, Message actions, Chat management, Groups, Privacy, Presence, Broadcasts & Stories di baileys.wiki.
 
 | Area | Fitur | Status | Di mana |
@@ -35,7 +35,31 @@
 | | Kirim kehadiran sendiri (mengetik) | ✅ | Otomatis saat staf mengetik |
 | **Broadcast & Status** | Status teks/foto/video, terjadwal | ✅ | Kampanye → Status WhatsApp |
 | | Daftar broadcast (info & penerima) | ❌ | `getBroadcastListInfo` tidak ada di Baileys 7.2.4 |
+| **Panggilan** | Deteksi, riwayat, notifikasi tak terjawab | ✅ | Pengaturan → Panggilan; thread chat |
+| | Tolak otomatis & balasan "silakan chat" | ✅ (bawaan mati) | Konfigurasi → Panggilan WhatsApp |
+| | Menjawab suara/video | ❌ butuh paket `baileys-voip` | Opsi di ADR-0047 |
+| **WhatsApp Business** | Peringatan pembatasan nomor & kuota chat baru, jeda kampanye | ✅ | Pengaturan → Channel |
+| | Label chat ↔ tag kontak | ✅ (bawaan mati) | Pengaturan → WhatsApp → Label |
+| | Impor katalog ke Produk | ✅ | Katalog → Impor dari WhatsApp |
+| | Keranjang & pesan produk dari pelanggan | ✅ terbaca; keranjang → pesanan draft | Thread chat → Buat pesanan |
 | **Lainnya** | Callback WebSocket mentah, debug | — | Tidak relevan untuk pengguna CRM |
+
+## Fitur Baileys yang belum dipakai (audit 2026-12-22)
+
+Dibandingkan dengan metode & event di paket 7.2.4 dan catatan rilis 7.2.0–7.2.4. Usaha: S = kecil, M = sedang, L = besar.
+
+| Fitur | Status | Manfaat CRM | Usaha | Usulan |
+|---|---|---|---|---|
+| Kirim produk CRM ke katalog WhatsApp (`productCreate`/`productUpdate`) | Belum | Sedang; mengubah etalase publik | M | Gelombang 3 |
+| Tombol/daftar interaktif (bisa dikirim lagi sejak 7.2.0) | Belum: dirender pilihan bernomor | Sedang; tampilan di HP pelanggan perlu diuji | M | Gelombang 3 |
+| Penugasan chat WA Business (`assignChat`) | Belum | Sedang: penugasan terlihat di HP | S | Gelombang 3 |
+| Username (`resolveUsername`, `contacts.update`) | Belum | Sedang: penting bila pelanggan menyembunyikan nomor | M | Gelombang 3 |
+| Album, undangan acara | Belum | Rendah–sedang | S | Gelombang 3 |
+| Privasi panggilan (`updateCallPrivacy`), tautan panggilan (`createCallLink`) | Belum | Rendah–sedang | S | Gelombang 3 |
+| Menjawab panggilan (`baileys-voip`) | Belum | Tinggi, risiko tinggi | L | Menunggu keputusan |
+| Channel/newsletter, komunitas | Belum | Rendah untuk layanan pelanggan | M | Tidak diusulkan |
+| Pesan terjadwal di WhatsApp | Tidak perlu | CRM sudah punya penjadwalan sendiri | — | — |
+| Riwayat sinkron | Sengaja tidak | Impor massal tanpa persetujuan | — | — |
 
 ## Perbaikan Status/Story WhatsApp (2026-12-14)
 

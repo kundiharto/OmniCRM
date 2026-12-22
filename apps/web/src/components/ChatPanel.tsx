@@ -1,7 +1,7 @@
 import { NewTicketModal } from '../pages/Tickets';
 import { AiFeedbackButtons } from './AiFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, AlertCircle, Archive, ArrowLeft, Bot, Check, CheckCheck, CheckCircle2, Clock, Copy, Download, Eraser, Eye, FileText, Forward, Info, LifeBuoy, ListPlus, Lock, MapPin, MoreHorizontal, PanelRightClose, Pencil, Pin, Reply, RotateCcw, SmilePlus, Star, Trash2 } from 'lucide-react';
+import { ShoppingCart, AlarmClock, AlertCircle, Archive, ArrowLeft, Bot, Check, CheckCheck, CheckCircle2, Clock, Copy, Download, Eraser, Eye, FileText, Forward, Info, LifeBuoy, ListPlus, Lock, MapPin, MoreHorizontal, PanelRightClose, Pencil, Pin, Reply, RotateCcw, SmilePlus, Star, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { menuItem, Popover, useElementWidth } from './layout';
 import { TaskModal } from './TaskModals';
@@ -10,7 +10,7 @@ import { QuickBar } from './QuickBar';
 import { ForwardModal, PollResults, WaChatMenuItems, WaInfoModal, useContactPresence, useWaMessageAction } from './WhatsAppTools';
 import { Bell, BellOff, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CHANNEL_CAPABILITIES, WS, type AiMode } from '@omni/shared';
+import { CALL_NEEDS_FOLLOWUP, CHANNEL_CAPABILITIES, WS, type AiMode, type CallOutcome } from '@omni/shared';
 import { api, fileUrl, type Conversation, type Me, type Message, can } from '../lib/api';
 import { EmojiPicker } from './EmojiPicker';
 import { clockTime, dayLabel, displayName, formatBytes } from '../lib/format';
@@ -169,7 +169,7 @@ export function ChatPanel({
                   </span>
                 </div>
               )}
-              <MessageBubble m={m} me={me} conversation={conversation} />
+              {m.kind === 'event' ? <EventLine m={m} /> : <MessageBubble m={m} me={me} conversation={conversation} />}
             </Fragment>
           );
         })}
@@ -523,6 +523,19 @@ function EditModal({ m, onClose }: { m: Message; onClose: () => void }) {
   );
 }
 
+/** Kejadian di thread (mis. panggilan WhatsApp, ADR-0047): baris tengah tanpa menu balas/reaksi. */
+function EventLine({ m }: { m: Message }) {
+  const outcome = (m.meta as { call?: { outcome: CallOutcome } }).call?.outcome;
+  const tone = outcome && CALL_NEEDS_FOLLOWUP.includes(outcome) ? 'bg-red-50 text-red-700 ring-red-100' : 'bg-white text-slate-500 ring-slate-100';
+  return (
+    <div className="mb-2 flex justify-center">
+      <span className={`rounded-full px-3 py-1 text-center text-xs ring-1 ${tone}`}>
+        {m.body} · {new Date(m.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+      </span>
+    </div>
+  );
+}
+
 function MessageBubble({ m, me, conversation }: { m: Message; me: Me; conversation: Conversation }) {
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState(false); // layar sentuh: ketuk pesan untuk memunculkan aksinya
@@ -623,6 +636,7 @@ function MessageBubble({ m, me, conversation }: { m: Message; me: Me; conversati
             <MapPin size={12} /> Buka di peta
           </a>
         )}
+        <WaOrderAction m={m} me={me} />
         <PollResults m={m} />
         {m.approvalStatus === 'pending' && <ApprovalBar m={m} me={me} />}
         {m.approvalStatus === 'rejected' && <p className="mt-1 text-[11px] font-medium text-red-600">✖ Ditolak supervisor — tidak terkirim</p>}
@@ -658,6 +672,21 @@ function MessageBubble({ m, me, conversation }: { m: Message; me: Me; conversati
       </div>
     </div>
   );
+}
+
+/** Keranjang WhatsApp dari pelanggan → pesanan draft di CRM (ADR-0048) */
+function WaOrderAction({ m, me }: { m: Message; me: Me }) {
+  const wo = (m.meta as { waOrder?: { crmOrderNumber?: string } }).waOrder;
+  const make = useMutation({
+    mutationFn: () => api<{ number: string }>(`/messages/${m.id}/wa-order`, { method: 'POST' }),
+    onSuccess: (r) => useUi.getState().toast(`Pesanan ${r.number} dibuat sebagai draft`, 'info'),
+    onError: toastError,
+  });
+  if (!wo || m.direction !== 'in') return null;
+  const number = wo.crmOrderNumber ?? make.data?.number;
+  if (number) return <p className="mt-1.5 text-xs text-emerald-700">Sudah menjadi pesanan {number}</p>;
+  if (!can(me, 'orders.create')) return null;
+  return <button className="btn-outline mt-2 text-xs" disabled={make.isPending} onClick={() => make.mutate()}><ShoppingCart size={14} /> {make.isPending ? 'Membuat…' : 'Buat pesanan'}</button>;
 }
 
 /** Pengirim pesan grup WhatsApp (nama + nomor) */

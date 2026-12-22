@@ -18,7 +18,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import type { Attachment, NotificationPrefs, NotificationWorkspaceSettings, Recurrence, WorkHours } from '@omni/shared';
+import type { Attachment, NotificationPrefs, NotificationWorkspaceSettings, Recurrence, WaLimits, WorkHours } from '@omni/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).defaultNow().notNull();
@@ -200,6 +200,8 @@ export const channels = pgTable('channels', {
   configEncrypted: text('config_encrypted'),
   settings: jsonb('settings').$type<ChannelSettings>().default({}).notNull(),
   aiDefaultMode: aiModeEnum('ai_default_mode').notNull().default('copilot'),
+  /** Pembatasan nomor dari WhatsApp (ADR-0048) */
+  waLimits: jsonb('wa_limits').$type<WaLimits | null>(),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 });
@@ -621,6 +623,8 @@ export const products = pgTable(
     keywords: text('keywords'),
     unit: text('unit'),
     active: boolean('active').notNull().default(true),
+    /** ID produk di katalog WhatsApp (ADR-0048) */
+    waProductId: text('wa_product_id'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
     /** Teks pencarian gabungan (huruf kecil) + nama/SKU tanpa tanda baca ("mc7825g" cocok "MC-7825G"); diindeks trigram */
@@ -633,6 +637,7 @@ export const products = pgTable(
     index('products_search_trgm').using('gin', sql`${t.searchText} gin_trgm_ops`),
     index('products_ws_category_idx').on(t.workspaceId, t.category),
     uniqueIndex('products_ws_sku_uq').on(t.workspaceId, t.sku),
+    uniqueIndex('products_ws_wa_uq').on(t.workspaceId, t.waProductId),
   ],
 );
 
@@ -2644,4 +2649,79 @@ export const profanityEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('profanity_events_ws_idx').on(t.workspaceId, t.createdAt), index('profanity_events_conv_idx').on(t.conversationId)],
+);
+
+/**
+ * Riwayat panggilan WhatsApp masuk (ADR-0047). Hanya metadata; tidak ada audio/video.
+ * Juga model Aksi Otomatis (pemicu "saat dibuat"/"saat diubah": outcome, is_video, auto_rejected, reply_sent, …).
+ */
+export const callEvents = pgTable(
+  'call_events',
+  {
+    id: id(),
+    workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
+    contactId: uuid('contact_id'),
+    conversationId: uuid('conversation_id'),
+    /** pesan "📞 Panggilan…" di thread */
+    messageId: uuid('message_id'),
+    /** ID panggilan dari WhatsApp (unik per channel) */
+    callId: text('call_id').notNull(),
+    isVideo: boolean('is_video').notNull().default(false),
+    isGroup: boolean('is_group').notNull().default(false),
+    /** ringing | missed | cancelled | rejected_auto | declined | answered */
+    outcome: text('outcome').notNull().default('ringing'),
+    /** Sistem berhasil/mencoba menolak panggilan */
+    autoRejected: boolean('auto_rejected').notNull().default(false),
+    rejectError: text('reject_error'),
+    replySent: boolean('reply_sent').notNull().default(false),
+    /** Alasan keputusan (audit singkat), mis. "Tolak: di luar jam kerja" */
+    decision: text('decision'),
+    /** Tim sudah diberi tahu (sekali per panggilan) */
+    notifiedAt: ts('notified_at'),
+    /** Staf menandai sudah ditindaklanjuti */
+    handledAt: ts('handled_at'),
+    handledBy: uuid('handled_by'),
+    /** Diterima setelah koneksi pulih (panggilan lama) */
+    offline: boolean('offline').notNull().default(false),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    endedAt: ts('ended_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('call_events_channel_call_uq').on(t.channelId, t.callId), index('call_events_ws_idx').on(t.workspaceId, t.startedAt), index('call_events_conv_idx').on(t.conversationId)],
+);
+
+/** Label WhatsApp Business per nomor (ADR-0048), dipasangkan ke satu tag CRM. */
+export const waLabels = pgTable(
+  'wa_labels',
+  {
+    channelId: uuid('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
+    labelId: text('label_id').notNull(),
+    /** null = pernah dipakai tetapi namanya belum diterima dari WhatsApp */
+    name: text('name'),
+    deleted: boolean('deleted').notNull().default(false),
+    tagId: uuid('tag_id').references(() => tags.id, { onDelete: 'set null' }),
+    /** false = pasangan diatur/dilepas manual, jangan dipasangkan otomatis */
+    autoLink: boolean('auto_link').notNull().default(true),
+    updatedAt: ts('updated_at').defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.labelId] }), uniqueIndex('wa_labels_channel_tag_uq').on(t.channelId, t.tagId)],
+);
+
+/**
+ * Keadaan label per chat menurut HP. `applied` = tag-nya sudah disamakan di CRM; dipakai membedakan
+ * "baru diberi label di HP" dari "tag dilepas di CRM".
+ */
+export const waLabelChats = pgTable(
+  'wa_label_chats',
+  {
+    channelId: uuid('channel_id').notNull().references(() => channels.id, { onDelete: 'cascade' }),
+    labelId: text('label_id').notNull(),
+    identifier: text('identifier').notNull(),
+    labeled: boolean('labeled').notNull(),
+    applied: boolean('applied').notNull().default(false),
+    /** Waktu event terakhir; event lama yang datang terlambat diabaikan */
+    at: ts('at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.labelId, t.identifier] })],
 );

@@ -31,7 +31,7 @@ export function invalidateChannel(id: string) {
 }
 
 /** Cari/buat identitas + kontak. Kontak diunifikasi otomatis bila nomor telepon sama di workspace. */
-async function resolveIdentity(channel: ChannelRow, msg: NormalizedInbound) {
+export async function resolveIdentity(channel: ChannelRow, msg: NormalizedInbound) {
   const [existing] = await db
     .select()
     .from(contactIdentities)
@@ -133,6 +133,9 @@ async function pendingAiOff(workspaceId: string, contactId: string) {
   return !(await settings.get<boolean>(workspaceId, 'contacts.pendingAllowAi'));
 }
 
+/** Mode AI awal percakapan pribadi baru. */
+export const startingAiMode = async (channel: ChannelRow, contactId: string) => ((await pendingAiOff(channel.workspaceId, contactId)) ? 'off' as const : channel.aiDefaultMode);
+
 export async function ingestInbound(msg: NormalizedInbound) {
   const channel = await getChannel(msg.channelId);
   if (!channel) return log.warn({ channelId: msg.channelId }, 'pesan untuk channel tak dikenal');
@@ -167,7 +170,7 @@ export async function ingestInbound(msg: NormalizedInbound) {
       contactId: identity.contactId,
       identityId: identity.id,
       // Grup tidak pernah dibalas AI/otomasi
-      aiMode: isGroup || (await pendingAiOff(channel.workspaceId, identity.contactId)) ? 'off' : channel.aiDefaultMode,
+      aiMode: isGroup ? 'off' : await startingAiMode(channel, identity.contactId),
       meta: isGroup ? { isGroup: true } : {},
       quarantined: quarantine,
       ...(quarantine ? { status: 'resolved' as const } : {}),
@@ -200,6 +203,8 @@ export async function ingestInbound(msg: NormalizedInbound) {
         : null,
       meta: {
         ...(msg.meta?.subject ? { subject: msg.meta.subject } : {}),
+        ...(msg.meta?.waOrder ? { waOrder: msg.meta.waOrder } : {}),
+        ...(msg.meta?.waProduct ? { waProduct: msg.meta.waProduct } : {}),
         ...(msg.interactiveReplyId ? { interactiveReplyId: msg.interactiveReplyId } : {}),
         ...(msg.group ? { sender: { jid: msg.group.participant, phone: msg.group.participantPhone ?? null, name: msg.group.participantName ?? null } } : {}),
       },
@@ -466,6 +471,10 @@ export function startIngestWorker() {
       else if (ev.type === 'message.reaction' || ev.type === 'message.edit' || ev.type === 'message.delete' || ev.type === 'message.poll') await applyMessageChange(ev);
       else if (ev.type === 'message.status') await applyMessageStatus(ev.payload);
       else if (ev.type === 'channel.status') await applyChannelStatus(ev.payload);
+      else if (ev.type === 'channel.limits') await (await import('./wa-business.ts')).applyLimits(ev.payload);
+      else if (ev.type === 'label.edit') await (await import('./wa-business.ts')).applyLabelEdit(ev.payload);
+      else if (ev.type === 'label.chat') await (await import('./wa-business.ts')).applyLabelChat(ev.payload);
+      else if (ev.type === 'call.event') await (await import('./calls.ts')).handleCallEvent(ev.payload);
     },
     { connection: bullConnection, concurrency: 8 },
   );

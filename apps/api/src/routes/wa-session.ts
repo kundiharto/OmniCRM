@@ -72,7 +72,7 @@ export async function waSessionRoutes(app: FastifyInstance) {
   app.get('/channels/:id/health', async (req) => {
     const me = requirePerm(req, 'channels.operate');
     const { id } = req.params as { id: string };
-    await ownWa(me.workspaceId, id);
+    const ch = await ownWa(me.workspaceId, id);
     const [snap, hist, rebuilds, stalls, owner] = await Promise.all([redis.get(`wa:health:${id}`), redis.lrange(`wa:hist:${id}`, 0, 29), redis.get(`wa:rebuilds:${id}`), redis.get(`wa:stalls:${id}`), redis.get(`wa:owner:${id}`)]);
     const live = snap ? (JSON.parse(snap) as { lastRecvAt: number; updatedAt: number }) : null;
     return {
@@ -80,6 +80,7 @@ export async function waSessionRoutes(app: FastifyInstance) {
       history: hist.map((h) => JSON.parse(h)),
       totals: { rebuilds: Number(rebuilds ?? 0), stalls: Number(stalls ?? 0) },
       owner,
+      limits: ch.waLimits,
     };
   });
 

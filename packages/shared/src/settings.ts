@@ -36,6 +36,8 @@ export interface SettingDef<T = number | boolean | string> {
   /** text */
   maxLength?: number;
   multiline?: boolean;
+  /** text boleh dikosongkan (mis. daftar opsional) */
+  allowEmpty?: boolean;
   /** text wajib memuat potongan ini (tanpa beda huruf besar/kecil), mis. petunjuk berhenti "STOP" */
   requireText?: string;
   /** Env lama yang menjadi bawaan efektif bila ada (kompatibel dengan deployment sebelumnya) */
@@ -68,6 +70,8 @@ export const SETTING_GROUPS: SettingGroup[] = [
   g('tiket', 'Tiket & komplain', 'Pembuatan tiket otomatis dari percakapan dan batas waktu penyelesaian.'),
   g('csat', 'Survei kepuasan (CSAT)', 'Pertanyaan skor 1–5 setelah percakapan diselesaikan.'),
   g('kontak', 'Kontak baru dari chat', 'Apa yang terjadi saat pesan masuk dari nomor/akun yang belum dikenal (ADR-0040).'),
+  g('panggilan', 'Panggilan WhatsApp', 'Panggilan masuk ke nomor WhatsApp (QR) dicatat di percakapan. Panggilan dijawab dari HP; CRM mencatat, menolak, dan membalas lewat chat. Jam kerja mengikuti pengaturan Jam Kerja AI.'),
+  g('walabel', 'Label WhatsApp Business', 'Sinkron label di HP dengan tag kontak. Pasangan label dan tag diatur di Pengaturan → WhatsApp → Label.'),
   g('kesehatan', 'Kesehatan sistem (izin & integrasi)', 'Pemeriksaan harian terhadap drift izin/fitur dan perbaikan otomatis berisiko rendah (ADR-0041).'),
   g('retensi', 'Retensi data', 'Berapa lama log & riwayat teknis disimpan sebelum dihapus otomatis.'),
 ];
@@ -89,6 +93,20 @@ export const SETTINGS_REGISTRY: SettingDef[] = [
   num({ key: 'campaign.freqCapPerWeek', group: 'kampanye', label: 'Maks. pesan promosi per pelanggan / minggu', description: 'Pelanggan yang sudah menerima sebanyak ini dalam 7 hari terakhir dilewati (alasan: batas frekuensi).', default: 3, min: 1, max: 50, unit: 'pesan/minggu', live: true, risk: 'careful', impact: 'Satu pelanggan menerima paling banyak {v} pesan promosi dalam 7 hari (bawaan {d}).' }),
   num({ key: 'campaign.quietStartHour', group: 'kampanye', label: 'Jam tenang mulai', description: 'Kampanye & pesan lifecycle tidak dikirim dari jam ini (waktu workspace). Sama dengan jam selesai = tanpa jam tenang.', default: 21, min: 0, max: 23, unit: 'jam', live: true, impact: 'Tidak ada pengiriman promosi pukul {v}:00 s.d. jam tenang berakhir.' }),
   num({ key: 'campaign.quietEndHour', group: 'kampanye', label: 'Jam tenang selesai', description: 'Pengiriman dilanjutkan pada jam ini.', default: 8, min: 0, max: 23, unit: 'jam', live: true, impact: 'Pengiriman dilanjutkan pukul {v}:00.' }),
+  bool({ key: 'campaign.pauseOnLimit', group: 'kampanye', label: 'Jeda otomatis saat WhatsApp membatasi nomor', description: 'Bila WhatsApp membatasi nomor atau kuota chat baru habis, kampanye dijeda dan sequence ditunda agar nomor tidak diblokir. Kampanye dilanjutkan manual.', default: true, live: true, risk: 'careful' }),
+
+  // ── Label WhatsApp Business (ADR-0048) ──────────────────────────────────
+  sel({ key: 'walabel.mode', group: 'walabel', perm: 'channels.wa_manage' as Permission, label: 'Sinkron label dengan tag', description: '"Dari HP" menerapkan label chat sebagai tag kontak. "Dua arah" juga mengubah label di HP saat tag diubah di CRM. Label yang namanya sama dengan tag dipasangkan otomatis; selain itu tag baru dibuat. Hanya untuk akun WhatsApp Business.', default: 'off', options: [{ value: 'off', label: 'Mati' }, { value: 'in', label: 'Dari HP ke CRM' }, { value: 'both', label: 'Dua arah' }], live: true, risk: 'careful', impact: 'Mode: {v}.' }),
+
+  // ── Panggilan WhatsApp (ADR-0047) ───────────────────────────────────────
+  bool({ key: 'calls.record', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Catat panggilan di percakapan', description: 'Setiap panggilan suara/video masuk dicatat sebagai baris "📞 Panggilan tak terjawab/ditolak" di thread kontak dan di riwayat panggilan. Bila dimatikan, panggilan tetap masuk riwayat tetapi tidak tampil di thread dan penelepon baru tidak dibuatkan kontak. Panggilan grup hanya masuk riwayat.', default: true, live: true }),
+  bool({ key: 'calls.notify', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Beri tahu tim saat panggilan terlewat', description: 'Kirim notifikasi ke penanggung jawab percakapan (atau staf yang boleh membalas) bila panggilan tak terjawab atau ditolak otomatis.', default: true, live: true }),
+  sel({ key: 'calls.action', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Tolak panggilan otomatis', description: 'Mencoba menolak panggilan lewat WhatsApp (rejectCall) agar nomor tidak berdering. "Di luar jam kerja" memakai jam kerja tim dari Jam Kerja AI. Nomor di daftar pengecualian tidak pernah ditolak. HP yang terhubung mungkin tetap berdering sampai penelepon berhenti — perilaku ini ditentukan WhatsApp.', default: 'none', options: [{ value: 'none', label: 'Jangan tolak (hanya catat)' }, { value: 'outside_hours', label: 'Tolak di luar jam kerja' }, { value: 'always', label: 'Tolak semua panggilan' }], live: true, risk: 'careful', impact: 'Mode: {v}.' }),
+  sel({ key: 'calls.reply', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Balas otomatis lewat chat', description: 'Pesan teks singkat ke penelepon: "kami tidak menerima panggilan, silakan chat". Tidak dikirim ke pelanggan yang berhenti menerima pesan (STOP), panggilan grup, atau panggilan yang sudah lama lewat. Dibatasi jeda per nomor agar aman dari blokir.', default: 'off', options: [{ value: 'off', label: 'Mati' }, { value: 'rejected', label: 'Hanya bila panggilan ditolak otomatis' }, { value: 'all', label: 'Setiap panggilan masuk' }], live: true, risk: 'careful', impact: 'Mode: {v}.' }),
+  txt({ key: 'calls.replyText', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Teks balasan (jam kerja)', description: 'Dikirim saat tim sedang bertugas.', default: 'Halo, mohon maaf nomor ini belum menerima panggilan telepon. Silakan kirim pesan di sini, tim kami akan membalas secepatnya 🙏', maxLength: 400, multiline: true, live: true }),
+  txt({ key: 'calls.replyTextOutside', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Teks balasan (di luar jam kerja)', description: 'Dikirim saat tim tidak bertugas.', default: 'Halo, saat ini di luar jam layanan kami dan nomor ini tidak menerima panggilan telepon. Silakan tinggalkan pesan di sini, kami balas saat jam kerja 🙏', maxLength: 400, multiline: true, live: true }),
+  num({ key: 'calls.replyCooldownMin', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Jeda balasan per nomor', description: 'Penelepon yang sama tidak dibalas lagi sebelum jeda ini lewat (anti-spam & anti-blokir).', default: 60, min: 5, max: 1440, unit: 'menit', live: true, impact: 'Maks. 1 balasan per {v} menit per nomor.' }),
+  txt({ key: 'calls.allowList', group: 'panggilan', perm: 'calls.manage' as Permission, label: 'Daftar pengecualian (tidak ditolak, tidak dibalas)', description: 'Satu nomor per baris, mis. 0812xxxx atau 62812xxxx — untuk keluarga, mitra, atau pelanggan prioritas yang boleh menelepon.', default: '', maxLength: 2000, multiline: true, allowEmpty: true, live: true }),
 
   // ── Notifikasi ────────────────────────────────────────────────────────────
   num({ key: 'notif.floodLimit', group: 'notifikasi', label: 'Batas notifikasi per pengguna (biasa)', description: 'Lewat batas ini dalam satu jendela waktu, notifikasi tetap tercatat tetapi tidak berbunyi/push (diganti ringkasan).', default: 20, min: 5, max: 200, unit: 'notif/jendela', live: true }),
@@ -229,6 +247,7 @@ export function coerceSetting(def: SettingDef, raw: unknown): CoerceResult | Coe
     case 'text': {
       if (typeof raw !== 'string') return { ok: false, error: `${def.label}: harus berupa teks` };
       const t = raw.replace(/\r\n/g, '\n').trim();
+      if (!t && def.allowEmpty) return { ok: true, value: '', clamped: false };
       if (!t) return { ok: false, error: `${def.label}: tidak boleh kosong (gunakan Kembalikan bawaan)` };
       if (def.requireText && !t.toLowerCase().includes(def.requireText.toLowerCase())) return { ok: false, error: `${def.label}: wajib memuat "${def.requireText}"` };
       const max = def.maxLength ?? 500;

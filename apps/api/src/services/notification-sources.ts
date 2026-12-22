@@ -54,7 +54,7 @@ export async function managersOf(workspaceId: string, userId: string) {
   return (await supervisorsOf(workspaceId)).filter((id) => id !== userId);
 }
 
-async function contactName(contactId: string | null | undefined) {
+export async function contactName(contactId: string | null | undefined) {
   if (!contactId) return 'Pelanggan';
   const [c] = await db.select({ name: contacts.name, channelName: contacts.channelDisplayName, phone: contacts.phone, email: contacts.email }).from(contacts).where(eq(contacts.id, contactId));
   return c?.name ?? c?.channelName ?? c?.phone ?? c?.email ?? 'Pelanggan';

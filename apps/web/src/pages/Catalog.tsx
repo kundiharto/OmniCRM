@@ -6,6 +6,7 @@ import { Empty, ListSkeleton, Modal, PageSkeleton } from '../components/ui';
 import { addressLines } from '../components/AddressFields';
 import { api, fileUrl, rupiah, uploadFile, type Me, type Product, can } from '../lib/api';
 import { toastError } from '../lib/store';
+import { WaCatalogButton } from '../components/WaCatalogImport';
 import { useDeepLink } from '../components/ActionHint';
 
 const TYPE_LABEL = { physical: 'Fisik', digital: 'Digital', service: 'Layanan' } as const;
@@ -44,6 +45,7 @@ function ProductsList({ me, onOrders }: { me: Me; onOrders: () => void }) {
             </select>
           )}
           <button className="btn-outline" onClick={onOrders}><ShoppingBag size={16} /> Pesanan</button>
+          {canEdit && <WaCatalogButton />}
           {canEdit && <button className="btn-primary" onClick={() => setEditing('new')}><Plus size={16} /> Produk</button>}
         </div>
         {list.isLoading && <PageSkeleton cards={4} />}

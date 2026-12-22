@@ -12,6 +12,7 @@ import makeWASocket, {
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
   type AnyMessageContent,
+  type BinaryNode,
   type ConnectionState,
   type GroupMetadata,
   type WAMessage,
@@ -35,6 +36,8 @@ import {
 } from '@omni/shared';
 import { clearAuthState, useDbAuthState } from './auth-state.ts';
 import { baileysLogger, bullConnection, db, emitEvent, log, publishLive, redis, storage } from './context.ts';
+import { callPayload, endedElsewhere } from './calls.ts';
+import { capOf, chatIdentifier, commerceContent, lockOf } from './wa-business.ts';
 import { INSTANCE_ID, OwnerLock, STALL_LABEL, StallError, pushHistory, saveSnapshot, withTimeout } from './health.ts';
 import { chatAddress, extractContent, forwardingScoreOf, quotedIdOf } from './normalize.ts';
 import { runOp } from './ops.ts';
@@ -110,7 +113,18 @@ export class WaSession {
     await this.connect();
   }
 
+  private limitsTimer?: NodeJS.Timeout;
+  /** Baca status pembatasan akun (query baca saja); diulang tiap 6 jam selama tersambung. */
+  private async checkLimits(sock: WASocket) {
+    if (sock !== this.sock || this.stopped) return;
+    await sock.fetchAccountReachoutTimelock().catch((err) => log.info({ err: (err as Error).message, ch: this.channelId }, 'status pembatasan tidak tersedia')); // hasil lewat connection.update
+    const cap = capOf(await sock.fetchNewChatMessageCap().catch(() => null));
+    if (cap) await emitEvent({ type: 'channel.limits', payload: { channelId: this.channelId, cap } }).catch(() => undefined);
+    this.limitsTimer = setTimeout(() => void this.checkLimits(sock), 6 * 3600_000);
+  }
+
   private clearTimers() {
+    clearTimeout(this.limitsTimer);
     clearTimeout(this.reconnectTimer);
     clearInterval(this.heartbeat);
     clearTimeout(this.stableTimer);
@@ -460,6 +474,38 @@ export class WaSession {
         }
       }
     });
+    // Panggilan masuk (ADR-0047): keputusan tolak/balas ada di API, gateway hanya meneruskan
+    // WhatsApp Business (ADR-0048): pembatasan nomor & label
+    const emitSafe = (ev: Parameters<typeof emitEvent>[0]) => void emitEvent(ev).catch((err) => log.error({ err, ch: this.channelId, type: ev.type }, 'meneruskan event gagal'));
+    sock.ev.on('connection.update', ({ reachoutTimeLock }) => {
+      if (reachoutTimeLock) emitSafe({ type: 'channel.limits', payload: { channelId: this.channelId, lock: lockOf(reachoutTimeLock) } });
+    });
+    sock.ev.on('message-capping.update', (c) => {
+      const cap = capOf(c);
+      if (cap) emitSafe({ type: 'channel.limits', payload: { channelId: this.channelId, cap } });
+    });
+    sock.ev.on('labels.edit', (l) => emitSafe({ type: 'label.edit', payload: { channelId: this.channelId, labelId: l.id, name: l.name || null, deleted: !!l.deleted } }));
+    sock.ev.on('labels.association', ({ association, type }) => {
+      if (association.type !== 'label_jid') return; // label per pesan tidak dipetakan ke tag kontak
+      const at = Date.now();
+      void chatIdentifier(sock, association.chatId).then((identifier) => emitSafe({ type: 'label.chat', payload: { channelId: this.channelId, labelId: association.labelId, identifier, labeled: type === 'add', at } }));
+    });
+    const elsewhere = new Map<string, 'accept' | 'reject'>();
+    sock.ws.on('CB:call', (node: BinaryNode) => {
+      const end = endedElsewhere(node);
+      if (end) elsewhere.set(end.callId, end.status);
+    });
+    sock.ev.on('call', (calls) => {
+      for (const c of calls) {
+        const status = (c.status === 'terminate' && elsewhere.get(c.id)) || c.status;
+        if (c.status === 'terminate') elsewhere.delete(c.id);
+        const payload = callPayload(this.channelId, { ...c, status }, sock.user?.id);
+        if (!payload) continue;
+        void emitEvent({ type: 'call.event', payload }).catch((err) => log.error({ err, ch: this.channelId }, 'meneruskan panggilan gagal'));
+        // Pengaman: bila event akhir tak pernah tiba (koneksi putus saat berdering), panggilan dianggap tak terjawab
+        if (payload.status === 'offer') void emitEvent({ type: 'call.event', payload: { ...payload, status: 'timeout' } }, 120_000).catch(() => undefined);
+      }
+    });
     sock.ev.on('messages.update', (updates) => {
       this.onUpdates(updates).catch((err) => log.error({ err, ch: this.channelId }, 'update gagal'));
     });
@@ -514,6 +560,8 @@ export class WaSession {
       await redis.del(`wa:qr:${this.channelId}`, `wa:pair:${this.channelId}`);
       await publishLive({ channelId: this.channelId, qr: null, pairingCode: null });
       void pushHistory(this.channelId, { kind: 'open' });
+      clearTimeout(this.limitsTimer);
+      this.limitsTimer = setTimeout(() => void this.checkLimits(sock), 20_000);
       const user = jidDecode(sock.user?.id)?.user;
       await this.setStatus('connected', undefined, user ? `+${user}` : undefined);
       log.info({ ch: this.channelId, user }, 'WhatsApp terhubung');
@@ -603,7 +651,8 @@ export class WaSession {
         continue;
       }
 
-      const content = extractContent(msg);
+      const commerce = inner ? commerceContent(inner) : undefined;
+      const content = commerce ? { text: commerce.text } as ReturnType<typeof extractContent> & object : extractContent(msg);
       if (!content) continue;
 
       let group: InboundGroupInfo | undefined;
@@ -631,7 +680,7 @@ export class WaSession {
 
       const attachments: Attachment[] = [];
       let text = content.text;
-      const extraMeta: Record<string, unknown> = {};
+      const extraMeta: Record<string, unknown> = { ...commerce?.meta };
       const fwdScore = forwardingScoreOf(inner);
       if (fwdScore) extraMeta.forwardingScore = fwdScore;
       // Berkas berbahaya (APK/EXE/…): tidak diunduh, hanya metadata untuk Gatekeeper (ADR-0019)

@@ -330,6 +330,20 @@
       "when": 1797374950221,
       "tag": "0046_remove_odoo_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797926667919,
+      "tag": "0047_panggilan_whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797928526644,
+      "tag": "0048_whatsapp_business",
+      "breakpoints": true
     }
   ]
 }

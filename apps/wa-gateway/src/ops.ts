@@ -1,6 +1,7 @@
 import { jidNormalizedUser, type WASocket } from 'baileys';
 import type { WaOp } from '@omni/shared';
 import { storage } from './context.ts';
+import { fetchCatalog, rereadLabels, saveCatalogImage } from './wa-business.ts';
 
 /**
  * Operasi WhatsApp lewat RPC (ADR-0016). Hanya nama di WA_OPS yang bisa dipanggil;
@@ -47,6 +48,27 @@ export async function runOp(sock: WASocket, op: WaOp, a: Args): Promise<unknown>
       return sock.sendMessage(a.jid, { disappearingMessagesInChat: a.seconds ? Number(a.seconds) : false });
     case 'presenceSubscribe':
       return sock.presenceSubscribe(a.jid);
+
+    // ── Panggilan (ADR-0047)  ──
+    case 'rejectCall':
+      await sock.rejectCall(String(a.callId), String(a.from));
+      return { ok: true };
+
+    // ── WhatsApp Business (ADR-0048) ──
+    case 'chatLabel':
+      await (a.labeled ? sock.addChatLabel(a.jid, String(a.labelId)) : sock.removeChatLabel(a.jid, String(a.labelId)));
+      return { ok: true };
+    case 'labelsReread':
+      await rereadLabels(sock);
+      return { ok: true };
+    case 'catalog':
+      return fetchCatalog(sock);
+    case 'catalogImage':
+      return saveCatalogImage(String(a.url), storage);
+    case 'orderDetails': {
+      const d = await sock.getOrderDetails(String(a.orderId), String(a.token));
+      return { total: d.price.total, currency: d.price.currency, products: d.products.map((p) => ({ id: p.id, name: p.name, quantity: p.quantity, price: p.price })) };
+    }
 
     // ── Info kontak ──
     case 'contactProfile': {

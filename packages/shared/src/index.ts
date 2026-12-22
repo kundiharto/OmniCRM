@@ -163,6 +163,10 @@ export const WA_OPS = [
   // grup
   'groupCreate', 'groupMetadata', 'groupParticipants', 'groupSubject', 'groupDescription', 'groupSetting', 'groupLeave', 'groupInviteCode', 'groupRevokeInvite',
   'groupAcceptInvite', 'groupInviteInfo', 'groupRequests', 'groupRequestsUpdate', 'groupEphemeral', 'groupAddMode', 'groupPicture',
+  // panggilan (hanya dipanggil internal oleh mesin panggilan, bukan rute pengguna)
+  'rejectCall',
+  // WhatsApp Business (ADR-0048; dipanggil lewat rute khusus, bukan /channels/:id/wa)
+  'chatLabel', 'labelsReread', 'catalog', 'catalogImage', 'orderDetails',
 ] as const;
 export type WaOp = (typeof WA_OPS)[number];
 
@@ -218,6 +222,12 @@ export type ChannelEvent =
   | { type: 'message.edit'; payload: { channelId: string; targetExternalId: string; text: string } }
   | { type: 'message.delete'; payload: { channelId: string; targetExternalId: string } }
   | { type: 'message.poll'; payload: { channelId: string; targetExternalId: string; results: { name: string; votes: number }[] } }
+  /** WhatsApp Business (ADR-0048) */
+  | { type: 'channel.limits'; payload: { channelId: string } & import('./wa-business.ts').WaLimits }
+  | { type: 'label.edit'; payload: { channelId: string; labelId: string; name: string | null; deleted: boolean } }
+  | { type: 'label.chat'; payload: { channelId: string; labelId: string; identifier: string; labeled: boolean; at: number } }
+  /** Panggilan WhatsApp (dideteksi & dapat ditolak, belum bisa dijawab — ADR-0047) */
+  | { type: 'call.event'; payload: import('./calls.ts').CallEventPayload }
   | {
       type: 'channel.status';
       payload: { channelId: string; status: ChannelConnStatus; detail?: string; identity?: string };
@@ -322,4 +332,6 @@ export * from './contact-relations.ts';
 export * from './contact-sync.ts';
 export * from './features.ts';
 export * from './profanity.ts';
+export * from './calls.ts';
+export * from './wa-business.ts';
 export * from './menu-index.ts';

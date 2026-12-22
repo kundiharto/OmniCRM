@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Loader2, RefreshCw, Smartphone, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { api, type Channel } from '../lib/api';
+import { waLimitLevel, waLimitText, type WaLimits } from '@omni/shared';
 import { toastError, useUi } from '../lib/store';
 import { Modal } from './ui';
 
@@ -12,6 +13,7 @@ interface Health {
   history: { at: number; kind: string; reason?: string; detail?: string; throttled?: boolean }[];
   totals: { rebuilds: number; stalls: number };
   owner: string | null;
+  limits: WaLimits | null;
 }
 const KIND: Record<string, string> = { open: '🟢 Terhubung', close: '🔴 Terputus', stall: '⚠️ Kirim macet', rebuild: '🔧 Dirakit ulang', manual: '🔧 Rakit ulang manual', replaced: '↔️ Sesi diambil proses lain', unstable: '🚧 Tidak stabil (jeda)' };
 const REASON: Record<string, string> = { send_stall: 'pengiriman macet', no_traffic: 'tidak ada data masuk', stuck_connecting: 'macet saat menyambung', manual: 'manual', lock_lost: 'kunci sesi hilang', '408': 'timeout', '428': 'koneksi ditutup', '440': 'sesi digantikan', '500': 'kesalahan server', '503': 'layanan tidak tersedia', '515': 'restart diminta', '401': 'logout' };
@@ -25,8 +27,11 @@ export function WaHealthLine({ channel }: { channel: Channel }) {
   const q = useQuery({ queryKey: ['wa-health', channel.id], queryFn: () => api<Health>(`/channels/${channel.id}/health`), refetchInterval: 15_000, enabled: channel.connStatus !== 'logged_out' });
   const h = q.data;
   if (!h) return null;
+  const limit = waLimitText(h.limits);
   const silent = h.live ? (Date.now() - h.live.lastRecvAt) / 1000 : null;
   return (
+    <>
+    {limit && <div className={`mt-2 rounded-lg px-3 py-2 text-xs ${waLimitLevel(h.limits) === 'warning' ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-800'}`} role="status"><b>{limit.title}.</b> {limit.body}</div>}
     <p className="mt-1 text-[11px] text-slate-500">
       {h.live ? (
         <>
@@ -39,6 +44,7 @@ export function WaHealthLine({ channel }: { channel: Channel }) {
       {h.totals.rebuilds > 0 && ` · ${h.totals.rebuilds}× dirakit ulang`}
       {h.totals.stalls > 0 && ` · ${h.totals.stalls}× kirim macet`}
     </p>
+    </>
   );
 }
 
@@ -55,6 +61,9 @@ export function WaHealthModal({ channel, onClose }: { channel: Channel; onClose:
           <div className="rounded-xl bg-slate-50 p-2"><div className="font-semibold">{h?.totals.rebuilds ?? 0}</div><div className="text-[11px] text-slate-500">rakit ulang</div></div>
           <div className="rounded-xl bg-slate-50 p-2"><div className="font-semibold">{h?.totals.stalls ?? 0}</div><div className="text-[11px] text-slate-500">kirim macet</div></div>
         </div>
+        {h?.limits?.cap && h.limits.cap.used != null && !!h.limits.cap.total && (
+          <p className="text-xs text-slate-500">Kuota chat baru dari WhatsApp: {h.limits.cap.used} dari {h.limits.cap.total} terpakai.</p>
+        )}
         <p className="rounded-lg bg-sky-50 p-3 text-xs text-sky-900">
           Sistem memantau otomatis: bila pengiriman macet &gt; 30 dtk, tidak ada data masuk &gt; 75 dtk (dan ping gagal), atau macet saat menyambung &gt; 90 dtk, socket dirakit ulang dari sesi tersimpan — <b>tanpa logout dan tanpa scan ulang</b>. Pesan yang gagal diulang otomatis tanpa terkirim ganda.
         </p>
