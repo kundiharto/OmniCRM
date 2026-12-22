@@ -59,3 +59,4 @@ ADR mencatat **keputusan arsitektur yang disepakati**, beserta alasan dan konsek
 | [0043](0043-ongkir-intent-mandiri.md) | Ongkir sebagai intent mandiri di Auto-Pilot: berat+tujuan tanpa produk, klarifikasi satu pertanyaan, handover beralasan jujur | Accepted |
 | [0044](0044-pencarian-menu-global.md) | Pencarian menu global (Cmd/Ctrl+K): indeks pusat dari registry, pencarian toleran salah ketik & sinonim, deep link opsi Konfigurasi, tes anti-basi | Accepted |
 | [0045](0045-hapus-odoo-approval-ringkasan.md) | Penghapusan integrasi Odoo, Ringkasan bisnis, Pusat Approval | Accepted |
+| [0046](0046-upgrade-baileys-7-2-4.md) | Upgrade Baileys 7.1.1 → 7.2.4 (dikunci tepat): listIds auth state, getMessage fromMe, cadangan & rollback sesi | Accepted |

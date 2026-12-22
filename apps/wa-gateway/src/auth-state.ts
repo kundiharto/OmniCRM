@@ -45,6 +45,14 @@ export async function useDbAuthState(db: Db, channelId: string) {
         }
         return out;
       },
+      /** Baileys 7.2: dipakai untuk membersihkan 'message-secret' milik chat yang dihapus. */
+      async *listIds(type: keyof SignalDataTypeMap) {
+        const rows = await db
+          .select({ key: waAuthKeys.key })
+          .from(waAuthKeys)
+          .where(and(eq(waAuthKeys.channelId, channelId), sql`${waAuthKeys.key} like ${type + ':%'}`));
+        for (const row of rows) yield row.key.slice(type.length + 1);
+      },
       async set(data) {
         const upserts: { channelId: string; key: string; value: string; updatedAt: Date }[] = [];
         const deletes: string[] = [];

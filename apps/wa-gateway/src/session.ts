@@ -396,7 +396,10 @@ export class WaSession {
       keepAliveIntervalMs: 20_000, // ping lebih rapat dari bawaan (30 dtk) → putus terdeteksi lebih cepat
       connectTimeoutMs: 30_000,
       defaultQueryTimeoutMs: 45_000,
-      getMessage: async (key) => (key.id ? this.sent.get(key.id) : undefined),
+      // Baileys 7.2: getMessage hanya cadangan; kembalikan hanya pesan KITA (fromMe cocok dengan kunci)
+      getMessage: async (key) => (key.id && key.fromMe ? this.sent.get(key.id) : undefined),
+      // Bawaan 7.2 berubah (256 pesan tanpa batas waktu); pertahankan perilaku 7.1 (512 pesan / 5 menit)
+      recentMessageCache: { maxMessages: 512, ttlMs: 300_000 },
     });
     this.sock = sock;
     this.connectingSince = Date.now();

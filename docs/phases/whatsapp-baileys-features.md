@@ -1,6 +1,6 @@
 # Cakupan fitur WhatsApp (Baileys) vs baileys.wiki/features
 
-- **Diperbarui:** 2026-12-07 · Baileys 7.1.1 · ADR-0016
+- **Diperbarui:** 2026-12-07 · Baileys 7.2.4 · ADR-0016, ADR-0046
 - Sumber daftar: halaman Messaging, Media, Message actions, Chat management, Groups, Privacy, Presence, Broadcasts & Stories di baileys.wiki.
 
 | Area | Fitur | Status | Di mana |
@@ -34,7 +34,7 @@
 | **Kehadiran** | Langganan & tampilkan online / mengetik / merekam / terakhir dilihat pelanggan | ✅ | Header chat |
 | | Kirim kehadiran sendiri (mengetik) | ✅ | Otomatis saat staf mengetik |
 | **Broadcast & Status** | Status teks/foto/video, terjadwal | ✅ | Kampanye → Status WhatsApp |
-| | Daftar broadcast (info & penerima) | ❌ | `getBroadcastListInfo` tidak ada di Baileys 7.1.1 |
+| | Daftar broadcast (info & penerima) | ❌ | `getBroadcastListInfo` tidak ada di Baileys 7.2.4 |
 | **Lainnya** | Callback WebSocket mentah, debug | — | Tidak relevan untuk pengguna CRM |
 
 ## Perbaikan Status/Story WhatsApp (2026-12-14)
