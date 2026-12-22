@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Tanggal:** 2026-12-14
-- **Dasar:** [ADR-0036](0036-konfigurasi-terpusat.md) (registry Konfigurasi), [ADR-0041](0041-registry-fitur-izin-terpantau.md) (registry fitur & izin), [ADR-0034](0034-petunjuk-aksi-tertaut.md) (tautan dalam `?do=`), [ADR-0027](0027-rbac-cakupan-data.md) (izin).
+- **Dasar:** [ADR-0036](0036-centralized-configuration.md) (registry Konfigurasi), [ADR-0041](0041-registry-fitur-izin-terpantau.md) (registry fitur & izin), [ADR-0034](0034-actionable-hints.md) (tautan dalam `?do=`), [ADR-0027](0027-organization-access-control.md) (izin).
 
 ## Konteks
 Menu aplikasi sudah > 80 halaman/tab dan > 100 parameter Konfigurasi; pengguna sulit menemukan letak sebuah menu atau opsi (mis. "di mana mematikan cek ongkir AI?").

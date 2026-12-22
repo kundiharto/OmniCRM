@@ -49,7 +49,7 @@ export function AutoActionsTab() {
     <>
       <div className="mb-4">
         <h1 className="text-xl font-semibold">Aksi otomatis</h1>
-        <p className="text-sm text-slate-500">Seperti Automated Actions di Odoo: pilih <b>model</b>, <b>pemicu</b>, <b>kondisi</b>, lalu <b>aksi</b>. Modul/tabel baru otomatis muncul di sini{meta.data ? ` (${meta.data.models.length} model terdeteksi)` : ''}.</p>
+        <p className="text-sm text-slate-500">Pilih <b>model</b>, <b>pemicu</b>, <b>kondisi</b>, lalu <b>aksi</b>. Modul/tabel baru otomatis muncul di sini{meta.data ? ` (${meta.data.models.length} model terdeteksi)` : ''}.</p>
         {stats.data && <p className="mt-1 text-xs text-slate-400">24 jam terakhir: {stats.data.runs24} eksekusi · {stats.data.failed24} gagal · {stats.data.waiting} menunggu · antrean kejadian {stats.data.pending}</p>}
       </div>
       <div className="mb-5 flex flex-wrap gap-1 border-b border-slate-100 pb-2">

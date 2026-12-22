@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Tanggal:** 2026-12-14
-- **Dasar:** melanjutkan [ADR-0039](0039-gelombang3-commerce-ai-tools-ads.md) (alat `cek_ongkir`), [ADR-0035](0035-token-efficiency.md), [ADR-0029](0029-indonesian-region-addresses.md) dan [ADR-0036](0036-konfigurasi-terpusat.md).
+- **Dasar:** melanjutkan [ADR-0039](0039-gelombang3-commerce-ai-tools-ads.md) (alat `cek_ongkir`), [ADR-0035](0035-token-efficiency-cost-control.md), [ADR-0029](0029-indonesian-region-addresses.md) dan [ADR-0036](0036-centralized-configuration.md).
 
 ## Masalah (kasus nyata)
 Pelanggan: *"Cek ongkir bisa nggak ya? Kalau berat produk anda 3 kg, kirim ke Jalan Medan Merdeka Selatan No. 8-9, Jakarta Pusat berapa biayanya"* → AI menyerahkan ke manusia dengan alasan "Pertanyaan harga/stok tanpa data pendukung di katalog/pengetahuan"; ringkasan handover berisi "Balasan terakhir: cek".

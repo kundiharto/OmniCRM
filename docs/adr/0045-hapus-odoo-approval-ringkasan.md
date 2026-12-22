@@ -1,7 +1,7 @@
 # ADR-0045 — Penghapusan integrasi Odoo, Ringkasan bisnis, dan Pusat Approval
 
 - Status: Accepted (2026-12-16)
-- Menggantikan sebagian: rancangan Business Command Center 2026-12-09 (`docs/superpowers/specs/2026-12-09-business-command-center-*.md`)
+- Menggantikan sebagian: rancangan Business Command Center 2026-12-09 (dokumennya sudah dihapus)
 
 ## Konteks
 Fase 2 Business Command Center (BCC) membangun integrasi Odoo baca-saja, halaman Ringkasan bisnis (KPI dari cache Odoo), dan Pusat Approval. Pemilik produk memutuskan integrasi Odoo beserta modul yang bergantung padanya tidak dilanjutkan.
@@ -15,9 +15,8 @@ Dihapus:
 
 Dipertahankan:
 - **Gerbang persetujuan balasan chat** dan antrean persetujuan kampanye (`approval.*`, `messages.approval_status`, `lifecycle_runs`): fitur lain yang tidak terkait.
-- **Perluasan Tugas BCC** (`services/bcc-tasks.ts`, kolom sumber/departemen/SLA pada `tasks`): tidak bergantung pada Odoo.
-- **Izin cadangan** `pricing`, `exceptions`, `inventory`, `assistant` untuk modul BCC yang belum dibangun (tercatat di registry fitur sebagai `planned`).
+
+Menyusul dihapus (2026-12-22): sisa BCC, yaitu `services/bcc-tasks.ts`, izin cadangan `pricing`, `exceptions`, `inventory`, `assistant`, serta dokumen rancangannya. Kolom sumber/departemen/SLA pada `tasks` tetap ada.
 
 ## Konsekuensi
 - Data di tabel yang dihapus (koneksi Odoo, cache, log keputusan) hilang di setiap lingkungan yang menjalankan migrasi 0046. Tidak ada commit cadangan sebelum penghapusan.
-- Dokumen riset/rancangan lama (`docs/superpowers/specs/2026-12-09-*`, `docs/marketing-os/*`) tetap sebagai catatan sejarah dan tidak lagi mencerminkan kode.
