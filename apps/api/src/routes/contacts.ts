@@ -21,6 +21,7 @@ import {
   tags,
   tasks,
   users,
+  workspaces,
 } from '@omni/db';
 import { requireUser, type AuthUser, requirePerm } from '../auth.ts';
 import { HttpError, db } from '../context.ts';
@@ -41,10 +42,17 @@ const DEFAULT_LEAD_STATUSES = [
 ];
 
 export async function ensureLeadStatuses(workspaceId: string) {
-  const rows = await db.select().from(leadStatuses).where(eq(leadStatuses.workspaceId, workspaceId)).orderBy(asc(leadStatuses.position));
+  const load = (d: Pick<typeof db, 'select'>) => d.select().from(leadStatuses).where(eq(leadStatuses.workspaceId, workspaceId)).orderBy(asc(leadStatuses.position));
+  const rows = await load(db);
   if (rows.length) return rows;
-  await db.insert(leadStatuses).values(DEFAULT_LEAD_STATUSES.map((s, i) => ({ ...s, workspaceId, position: i + 1 })));
-  return db.select().from(leadStatuses).where(eq(leadStatuses.workspaceId, workspaceId)).orderBy(asc(leadStatuses.position));
+  // Kunci baris workspace: permintaan pertama yang bersamaan tidak membuat daftar bawaan dua kali
+  return db.transaction(async (tx) => {
+    await tx.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).for('no key update');
+    const again = await load(tx);
+    if (again.length) return again;
+    await tx.insert(leadStatuses).values(DEFAULT_LEAD_STATUSES.map((s, i) => ({ ...s, workspaceId, position: i + 1 })));
+    return load(tx);
+  });
 }
 
 /** Satu aturan normalisasi nomor untuk server & web (ADR-0031). */

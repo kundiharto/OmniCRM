@@ -69,6 +69,13 @@ after(async () => {
   await client.end();
 });
 
+describe('status prospek bawaan', () => {
+  test('permintaan pertama yang bersamaan tidak membuat daftar dobel', async () => {
+    const lists = await Promise.all(Array.from({ length: 8 }, () => ok('GET', '/lead-statuses')));
+    for (const l of lists) assert.deepEqual(l.map((s: { name: string }) => s.name), ['Baru', 'Cold', 'Warm', 'Hot', 'Pelanggan']);
+  });
+});
+
 describe('relasi kontak', () => {
   test('buat relasi + kontak baru lengkap: kontak tercipta, relasi tertaut, cermin otomatis', async () => {
     const parent = await newContact({ name: `Ibu ${tag}` });
