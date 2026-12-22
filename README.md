@@ -2,7 +2,7 @@
 
 Omnichannel AI-First CRM yang ringan: semua percakapan pelanggan masuk ke satu inbox 3 kolom.
 
-**Status saat ini:** Fase 0–31 diimplementasikan dan diuji di lingkungan pengembangan (channel selain WhatsApp Baileys diuji dengan server tiruan). Belum diuji di server produksi — lihat [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+**Status saat ini:** Fase 0–36 diimplementasikan dan diuji di lingkungan pengembangan (channel selain WhatsApp Baileys diuji dengan server tiruan; panggilan dan fitur WhatsApp Business diuji dengan data tiruan). Belum diuji di server produksi — lihat [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Prinsip arsitektur
 
@@ -14,7 +14,7 @@ Setiap keputusan arsitektur dicatat sebagai ADR; implementasi wajib mengikutinya
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Gambaran sistem, alur data, keamanan, deployment, status fase |
 | [docs/adr/](docs/adr/README.md) | Architecture Decision Records (0001–0048) & aturan perubahannya |
 | [docs/design.md](docs/design.md) | Panduan desain UI: token, komponen & badge ([ADR-0033](docs/adr/0033-modern-saas-design-system.md)) |
-| [docs/phases/](docs/phases/) | Spesifikasi & hasil uji per fase (2–10) |
+| [docs/phases/](docs/phases/) | Spesifikasi & hasil uji per fase |
 | [docs/phases/phase-5-ai-provider-compliance.md](docs/phases/phase-5-ai-provider-compliance.md) | Evaluasi integrasi langganan resmi per provider AI |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Panduan deploy produksi, pemantauan, backup, rotasi kunci |
 | [docs/phases/whatsapp-baileys-features.md](docs/phases/whatsapp-baileys-features.md) | Cakupan fitur Baileys vs baileys.wiki |
@@ -33,6 +33,8 @@ Setiap keputusan arsitektur dicatat sebagai ADR; implementasi wajib mengikutinya
   - Reconnect otomatis.
   - Kredensial sesi disimpan **terenkripsi di Postgres**.
   - Pesan yang dikirim langsung dari HP ikut tercatat.
+- **Panggilan WhatsApp:** panggilan masuk tercatat di chat dan riwayat panggilan, notifikasi & tindak lanjut panggilan tak terjawab, tolak otomatis dan balasan "silakan chat" (keduanya bawaan mati). Panggilan tetap dijawab dari HP, belum dari CRM. Belum diuji dengan panggilan nyata ([ADR-0047](docs/adr/0047-panggilan-whatsapp.md)).
+- **WhatsApp Business:** peringatan pembatasan nomor dengan jeda kampanye otomatis, sinkron label HP ↔ tag (bawaan mati), impor katalog, dan keranjang pelanggan menjadi pesanan draft. Belum diuji dengan akun WhatsApp Business nyata ([ADR-0048](docs/adr/0048-whatsapp-business.md)).
 - **Tim.**
   - **Divisi bertingkat** & garis pelaporan; **peran kustom** dengan matriks izin per modul, tingkatan, cakupan data (milik sendiri / divisi / divisi + bawahan / seluruh workspace), batas channel, dan penyamaran telepon/email/nilai deal. Bawaan Admin / Supervisor / Agent tetap ada. Ditegakkan di API ([ADR-0027](docs/adr/0027-organization-access-control.md), [panduan](docs/phases/phase-20-organization-access.md)).
   - Keamanan akun: undangan lewat tautan, kebijakan sandi, 2FA (TOTP), daftar sesi & paksa keluar.
@@ -127,8 +129,8 @@ Detail lingkup tiap fase: [docs/ARCHITECTURE.md §8](docs/ARCHITECTURE.md#8-road
 | 33 | Registry fitur & pemantauan izin: tiap modul terdaftar di satu registry; tes CI gagal bila rute/halaman/menu/izin/tabel baru belum terdaftar; izin baru → admin dinotifikasi + panel "perlu ditinjau"; Pengaturan → Kesehatan izin ([ADR-0041](docs/adr/0041-registry-fitur-izin-terpantau.md), [checklist](docs/feature-checklist.md), [panduan](docs/phases/phase-33-registry-fitur-izin.md)) | ✅ dev |
 | 33 | Filter kata kasar bahasa Indonesia tanpa AI: tingkat ringan/sedang/berat, kata kustom & pengecualian per workspace, tindakan terkonfigurasi (tandai/peringatkan/blokir dengan konfirmasi/aksi grup), Aksi Otomatis & notifikasi; paket MIT `indonesian-badwords` ([ADR-0042](docs/adr/0042-filter-kata-kasar.md), [panduan](docs/phases/phase-33-filter-kata-kasar.md), [lisensi](docs/THIRD_PARTY_NOTICES.md)) | ✅ dev |
 | 34 | Pencarian menu global (Cmd/Ctrl+K): cari menu, halaman, dan opsi pengaturan menurut nama & deskripsi; tahan salah ketik/sinonim; deep link opsi Konfigurasi; hormati izin ([ADR-0044](docs/adr/0044-pencarian-menu-global.md), [panduan](docs/phases/phase-34-pencarian-menu-global.md)) | ✅ dev |
-| 35 | Panggilan WhatsApp: riwayat & tindak lanjut panggilan tak terjawab, notifikasi, tolak otomatis di luar jam kerja dan balasan "silakan chat" (bawaan mati), daftar pengecualian ([ADR-0047](docs/adr/0047-panggilan-whatsapp.md)) |
-| 36 | WhatsApp Business: peringatan & jeda kampanye saat nomor dibatasi, sinkron label HP dengan tag, impor katalog, keranjang pelanggan menjadi pesanan draft ([ADR-0048](docs/adr/0048-whatsapp-business.md)) |
+| 35 | Panggilan WhatsApp: riwayat & tindak lanjut panggilan tak terjawab, notifikasi, tolak otomatis di luar jam kerja dan balasan "silakan chat" (bawaan mati), daftar pengecualian ([ADR-0047](docs/adr/0047-panggilan-whatsapp.md)) | ✅ dev (panggilan nyata belum diuji) |
+| 36 | WhatsApp Business: peringatan & jeda kampanye saat nomor dibatasi, sinkron label HP dengan tag, impor katalog, keranjang pelanggan menjadi pesanan draft ([ADR-0048](docs/adr/0048-whatsapp-business.md)) | ✅ dev (akun WhatsApp Business nyata belum diuji) |
 
 ### Pengiriman pesan massal & otomasi — ringkasan keputusan
 
