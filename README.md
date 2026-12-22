@@ -6,6 +6,7 @@
 
 CRM omnichannel sumber terbuka untuk bisnis Indonesia: inbox tim, agen AI spesialis, macro, otomasi tanpa kode, dan penjualan langsung dari chat. Berjalan di server Anda sendiri, datanya milik Anda.
 
+[![CI](https://github.com/kundiharto/OmniCRM/actions/workflows/ci.yml/badge.svg)](https://github.com/kundiharto/OmniCRM/actions/workflows/ci.yml)
 [![Lisensi MIT](https://img.shields.io/badge/lisensi-MIT-4f46e5.svg)](LICENSE)
 ![Node 22+](https://img.shields.io/badge/Node-22%2B-339933.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6.svg)

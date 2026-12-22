@@ -76,8 +76,13 @@ describe('pembatasan nomor', () => {
     assert.equal(c.waLimits?.cap?.status, 'CAPPED');
     assert.equal(c.waLimits?.lock?.active, false);
     assert.match((await massSendBlock(c))!, /habis/);
-    await new Promise((r) => setTimeout(r, 400));
-    const n = await db.select().from(notifications).where(and(eq(notifications.workspaceId, ws), eq(notifications.type, 'channel.limited')));
+    // notifikasi dikirim di latar: tunggu sampai muncul, bukan jeda tetap
+    const limited = () => db.select().from(notifications).where(and(eq(notifications.workspaceId, ws), eq(notifications.type, 'channel.limited')));
+    let n = await limited();
+    for (let i = 0; i < 50 && !n.length; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      n = await limited();
+    }
     assert.ok(n.length >= 1);
     await applyLimits({ channelId: wa, cap: { status: 'NONE', used: 0, total: 10, endsAt: null } });
     assert.equal(await massSendBlock(await ch()), null);

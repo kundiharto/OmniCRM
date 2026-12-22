@@ -1,10 +1,18 @@
 /** ADR-0043: ongkir sebagai intent mandiri — deteksi pertanyaan ongkir & kandidat pencarian tujuan dari alamat bebas. */
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import { isShippingQuestion } from '../../../packages/ai/src/autopilot.ts';
+import { bullConnection, pgClient, redis } from '../src/context.ts';
 import { destinationCandidates } from '../src/services/rajaongkir.ts';
 import { compactProduct, productSnippet } from '../../../packages/ai/src/prompts.ts';
 import { searchTerms } from '../../../packages/ai/src/text.ts';
+
+// rajaongkir.ts ikut membuka koneksi context.ts; tanpa ditutup, proses tes tidak pernah selesai
+after(async () => {
+  redis.disconnect();
+  bullConnection.disconnect();
+  await pgClient.end();
+});
 
 describe('isShippingQuestion', () => {
   test('kasus nyata & variasinya terdeteksi', () => {

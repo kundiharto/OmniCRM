@@ -16,6 +16,7 @@ npm test
 
 - `npm test` membutuhkan API yang sedang berjalan (`npm run dev`) dan memakai database di `.env`. Tes membuat workspace sementara lalu menghapusnya. **Jangan arahkan ke database produksi.**
 - Tes yang mengimpor `apps/api/src/context.ts` membuka koneksi Redis dan Postgres. Tutup di `after()`, kalau tidak prosesnya tidak selesai.
+- GitHub menjalankan pemeriksaan yang sama di setiap pull request.
 
 ## Aturan perubahan
 

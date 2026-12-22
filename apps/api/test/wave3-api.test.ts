@@ -286,7 +286,8 @@ describe('Function Calling AI (mock:tools)', () => {
     const t = await until(async () => { const l = await lastAiText(); return /tujuan_id=5001/.test(l?.body ?? '') ? l : null; });
     assert.match(t.body!, /JNE REG/);
     assert.match(t.body!, /Rp20\.000/);
-    const run = (await db.select().from(automationRuns).where(eq(automationRuns.conversationId, conv)).orderBy(desc(automationRuns.createdAt)))[0]!;
+    // catatan run ditulis sesaat setelah pesan tersimpan
+    const run = await until(async () => { const r = (await db.select().from(automationRuns).where(eq(automationRuns.conversationId, conv)).orderBy(desc(automationRuns.createdAt)))[0]; return (r?.detail as any)?.tools ? r : null; });
     assert.deepEqual((run.detail as any).tools, [{ name: 'cek_ongkir', ok: true }]);
   });
   test('kasus nyata: 3 kg ke alamat lengkap Jakarta Pusat tanpa produk → langsung hitung ongkir, tanpa handover', async () => {

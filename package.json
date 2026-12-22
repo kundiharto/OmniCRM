@@ -23,7 +23,7 @@
     "test:notifications": "tsx --env-file=.env --test apps/api/test/notifications*.test.ts",
     "test:money": "tsx --test packages/money/test/*.test.ts",
     "test:web": "TSX_TSCONFIG_PATH=apps/web/test/tsconfig.json tsx --test apps/web/test/*.test.tsx",
-    "test": "tsx --env-file=.env --test --test-concurrency=1 apps/api/test/*.test.ts && npm run test:web"
+    "test": "tsx --env-file=.env --test --test-concurrency=1 --test-timeout=180000 apps/api/test/*.test.ts && npm run test:money && npm run test:web"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

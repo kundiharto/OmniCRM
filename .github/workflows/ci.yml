@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  periksa:
+    name: Typecheck, tes web, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:money
+      - run: npm run test:web
+      - run: npm run build:web
+
+  tes-api:
+    name: Tes API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: omni
+          POSTGRES_DB: omni_crm
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U omni -d omni_crm" --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports: ['6380:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Siapkan .env dengan kunci sekali pakai
+        run: |
+          sed -e "s#^STORAGE_DIR=.*#STORAGE_DIR=$RUNNER_TEMP/uploads#" \
+              -e "s#^APP_ENCRYPTION_KEY=.*#APP_ENCRYPTION_KEY=$(openssl rand -base64 32)#" \
+              -e "s#^SEED_ADMIN_PASSWORD=.*#SEED_ADMIN_PASSWORD=$(openssl rand -hex 16)#" .env.example > .env
+          mkdir -p "$RUNNER_TEMP/uploads"
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - name: Jalankan API & worker
+        run: |
+          nohup npx tsx --env-file=.env apps/api/src/main.ts > "$RUNNER_TEMP/api.log" 2>&1 &
+          nohup npx tsx --env-file=.env apps/worker/src/main.ts > "$RUNNER_TEMP/worker.log" 2>&1 &
+          curl -sf --retry 120 --retry-delay 1 --retry-all-errors http://127.0.0.1:3001/api/health/ready
+      - run: npm test
+      - name: Log API bila gagal
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/worker.log"
