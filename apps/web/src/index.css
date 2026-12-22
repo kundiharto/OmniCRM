@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+/* ── Design token "Modern SaaS Minimalism" (ADR-0033, docs/design.md) ──── */
+@theme {
+  --font-sans: "Inter Variable", "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* garis hairline: seluruh border-slate-200 mengikuti nilai lembut ini */
+  --color-slate-200: #e7ecf3;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  /* bayangan tipis; hanya untuk elemen melayang */
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-md: 0 2px 8px -2px rgb(15 23 42 / 0.08);
+  --shadow-lg: 0 6px 16px -4px rgb(15 23 42 / 0.10);
+  --shadow-xl: 0 10px 28px -6px rgb(15 23 42 / 0.12);
+  --shadow-2xl: 0 18px 44px -10px rgb(15 23 42 / 0.16);
+  --default-transition-duration: 150ms;
+}
+
+html, body { height: 100%; overflow: hidden; }
+#root { height: 100vh; height: 100dvh; }
+
+@layer base {
+  body { @apply bg-slate-50 text-slate-600 antialiased; font-variant-numeric: tabular-nums; }
+  h1, h2, h3, h4 { @apply text-slate-900; letter-spacing: -0.011em; }
+  b, strong { @apply text-slate-900; font-weight: 600; }
+  ::placeholder { @apply text-slate-400; }
+  /* ikon Lucide outline seragam */
+  .lucide { stroke-width: 1.75; }
+  :where(a, button, summary, tr, [role='tab'], input, select, textarea) {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 150ms;
+  }
+  :where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-indigo-400); outline-offset: 1px; }
+  :where(input[type='checkbox'], input[type='radio'], input[type='range']) { accent-color: var(--color-indigo-600); }
+  :where(thead) { @apply text-slate-500; }
+  :where(tbody tr:hover) { @apply bg-slate-50; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+/* Kartu & panel selalu putih di atas latar off-white; utilitas bg-* tetap menang. */
+@layer components {
+  main :is(.rounded-xl, .rounded-2xl):is(.border, .ring-1) { background-color: var(--color-white); }
+}
+
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+@utility input {
+  @apply w-full max-w-full min-w-0 max-md:min-h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50 disabled:text-slate-500;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 max-md:min-h-10 max-md:min-w-10 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-indigo-600 text-white hover:bg-indigo-700;
+}
+@utility btn-ghost {
+  @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+}
+@utility btn-outline {
+  @apply btn border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900;
+}
+@utility btn-danger {
+  @apply btn border border-red-200/60 bg-white text-red-600 hover:bg-red-50;
+}
+@utility btn-success {
+  @apply btn border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100;
+}
+@utility btn-warning {
+  @apply btn border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100;
+}
+@utility label {
+  @apply mb-1 block text-xs font-medium text-slate-500;
+}
+@utility card {
+  @apply rounded-xl border border-slate-200 bg-white;
+}
+
+/* Badge status pastel: `badge tone-emerald`, atau `tone-*` pada pil yang ukurannya sudah diatur */
+@utility badge {
+  @apply inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap;
+}
+@utility tone-slate { @apply border border-slate-200/60 bg-slate-50 text-slate-600; }
+@utility tone-indigo { @apply border border-indigo-200/60 bg-indigo-50 text-indigo-700; }
+@utility tone-emerald { @apply border border-emerald-200/60 bg-emerald-50 text-emerald-700; }
+@utility tone-amber { @apply border border-amber-200/60 bg-amber-50 text-amber-700; }
+@utility tone-red { @apply border border-red-200/60 bg-red-50 text-red-700; }
+@utility tone-sky { @apply border border-sky-200/60 bg-sky-50 text-sky-700; }
+@utility tone-violet { @apply border border-violet-200/60 bg-violet-50 text-violet-700; }
+@utility tone-orange { @apply border border-orange-200/60 bg-orange-50 text-orange-700; }
+@utility tone-pink { @apply border border-pink-200/60 bg-pink-50 text-pink-700; }
+@utility tone-teal { @apply border border-teal-200/60 bg-teal-50 text-teal-700; }
+@utility tone-rose { @apply border border-rose-200/60 bg-rose-50 text-rose-700; }
+/* Warna dari data pengguna (status prospek, tahap): set `--tone` lewat style */
+@utility tone-custom {
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, white);
+  background-color: color-mix(in srgb, var(--tone) 9%, white);
+  color: color-mix(in srgb, var(--tone) 60%, #0f172a);
+}
+/* Pil filter / pilihan: aksen hanya untuk yang aktif */
+@utility chip-on {
+  @apply bg-indigo-50 font-medium text-indigo-700 ring-1 ring-indigo-200 ring-inset;
+}
+@utility chip-off {
+  @apply bg-white text-slate-600 ring-1 ring-slate-200 ring-inset hover:bg-slate-50 hover:text-slate-900;
+}
+/* Menu samping modul */
+@utility nav-item {
+  @apply flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150;
+}
+@utility nav-item-on {
+  @apply bg-indigo-50 text-indigo-700;
+}
+@utility nav-item-off {
+  @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+}
+@utility skeleton {
+  @apply animate-pulse rounded-md bg-slate-200/70;
+}
+
+/* ── Responsif (ADR-0028) ─────────────────────────────────────────────── */
+@utility pt-safe { padding-top: env(safe-area-inset-top); }
+@utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+@utility pb-safe-5 { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+/* Menu modul (Pengaturan, AI, Otomasi, Kampanye): sidebar di ≥ md, deretan tab yang digeser di ponsel */
+@utility module {
+  @apply flex h-full min-w-0 flex-col md:flex-row;
+}
+@utility subnav {
+  @apply no-scrollbar flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-white p-2 md:block md:w-52 md:space-y-1 md:overflow-y-auto md:overflow-x-hidden md:border-b-0 md:border-r md:p-3 lg:w-56;
+  & > a { @apply min-h-10 shrink-0 whitespace-nowrap md:min-h-0 md:whitespace-normal; }
+  & > h2, & > p { @apply max-md:hidden; }
+}
+@utility module-body {
+  @apply scroll-thin min-h-0 min-w-0 flex-1 overflow-y-auto bg-slate-50;
+}
+@utility page {
+  @apply p-4 md:p-6 lg:p-8;
+}
+
+.toasts { bottom: 1rem; }
+
+@media (max-width: 767px) {
+  /* di atas bilah navigasi bawah */
+  .toasts { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  /* iOS memperbesar layar bila font input < 16px */
+  input:not([type='checkbox']):not([type='radio']):not([type='color']), select, textarea { font-size: 16px; }
+  input[type='checkbox'], input[type='radio'] { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
+  select:not(.input) { min-height: 2.5rem; max-width: 100%; }
+
+  /* sakelar tetap kecil secara visual, area sentuhnya diperluas */
+  button.h-5.w-9 { flex-shrink: 0; }
+  button.h-5.w-9::before { content: ''; position: absolute; inset: -0.625rem -0.25rem; }
+  main td a { display: inline-block; padding: 0.75rem 0.5rem; }
+}
+/* Target sentuh ≥ 40px untuk pil & tombol ikon tanpa utilitas btn. Di layer components agar utilitas (hidden, flex, …) tetap menang. */
+@layer components {
+  @media (max-width: 767px) {
+    :is(main, [role='dialog']) button.rounded-full:not(.h-5) { min-height: 2.5rem; }
+    :is(main, [role='dialog']) button:not(.flex, .inline-flex, .w-full, .block, .grid):has(> svg:only-child) {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; min-width: 2.5rem; min-height: 2.5rem;
+    }
+  }
+}
+@media (max-width: 639px) {
+  /* satu area gulir di dalam sheet, bukan gulir bersarang */
+  .sheet-body [class*='max-h-[7'] { max-height: none; overflow: visible; padding-right: 0; }
+}

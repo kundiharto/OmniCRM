@@ -1,0 +1,14 @@
+node_modules
+.data
+dist
+.env
+*.log
+.DS_Store
+
+# Lokal & cadangan (jangan ikut ke repositori)
+.claude/
+*.dump
+*.omniwa
+backups/
+.env.*
+!.env.example

@@ -1,0 +1,2 @@
+ALTER TABLE "auto_runs" ADD COLUMN "occasion" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "auto_runs_occasion_uq" ON "auto_runs" USING btree ("rule_id","record_id","occasion") WHERE "auto_runs"."occasion" is not null;

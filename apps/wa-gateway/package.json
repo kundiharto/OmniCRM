@@ -1,0 +1,21 @@
+{
+  "name": "@omni/wa-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --env-file=../../.env src/main.ts",
+    "start": "tsx --env-file=../../.env src/main.ts",
+    "dev:watch": "tsx watch --env-file=../../.env src/main.ts"
+  },
+  "dependencies": {
+    "@omni/db": "*",
+    "@omni/server": "*",
+    "@omni/shared": "*",
+    "baileys": "^7.1.1",
+    "bullmq": "^6.7.13",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^5.8.0",
+    "pino": "^10.4.0"
+  }
+}

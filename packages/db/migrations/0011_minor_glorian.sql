@@ -1,0 +1,1 @@
+ALTER TABLE "spam_feeds" ADD COLUMN "secret_enc" text;

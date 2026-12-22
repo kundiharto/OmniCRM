@@ -1,0 +1,32 @@
+{
+  "name": "@omni/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/main.ts",
+    "start": "tsx --env-file=../../.env src/main.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
+    "@omni/ai": "*",
+    "@omni/channels": "*",
+    "@omni/db": "*",
+    "@omni/server": "*",
+    "@omni/shared": "*",
+    "bullmq": "^6.7.13",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "indonesian-badwords": "2.8.2",
+    "ioredis": "^5.8.0",
+    "mammoth": "^1.13.1",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
+  }
+}

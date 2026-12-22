@@ -1,0 +1,27 @@
+{
+  "version": "c2eff0881e-ba8497156c",
+  "decree": "Kepmendagri No. 300.2.2-2138 Tahun 2025 (header berkas data); repositori sumber menyebut pemutakhiran 300.2.2-2430 Tahun 2025",
+  "sources": [
+    {
+      "repo": "https://github.com/cahyadsn/wilayah",
+      "commit": "c2eff0881e3c75b8822f8c84ea9d23affc11aadb",
+      "commitDate": "2026-11-10T08:08:25+07:00",
+      "license": "MIT"
+    },
+    {
+      "repo": "https://github.com/cahyadsn/wilayah_kodepos",
+      "commit": "ba8497156c5cc9bcbfc527f7b8875d403eda2354",
+      "commitDate": "2026-07-17T13:25:36+07:00",
+      "license": "MIT"
+    }
+  ],
+  "counts": {
+    "provinsi": 38,
+    "kabupatenKota": 514,
+    "kecamatan": 7285,
+    "kelurahanDesa": 83762
+  },
+  "villagesWithoutPostalCode": 0,
+  "rows": 91599,
+  "sha256": "5b415d34b4203da45431740eadd8e8edb58b7891fdbab674321f1f5e6e9ae5ac"
+}
