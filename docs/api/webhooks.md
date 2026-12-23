@@ -26,12 +26,19 @@ URL harus HTTPS dan mengarah ke alamat publik. Alamat internal ditolak. Untuk pe
 | `message.sent` | Pesan keluar diterima channel |
 | `message.status_updated` | Status kirim berubah (terkirim, sampai, dibaca) |
 | `message.failed` | Pesan keluar gagal dikirim |
+| `message_status.sent` | Pesan dari API diterima channel (tanpa isi chat) |
+| `message_status.delivered` | Pesan dari API sampai di perangkat pelanggan (tanpa isi chat) |
+| `message_status.read` | Pesan dari API dibaca pelanggan (tanpa isi chat) |
+| `message_status.failed` | Pesan dari API gagal dikirim (tanpa isi chat) |
+| `message_status.replied` | Pelanggan pertama kali membalas pesan dari API (tanpa isi chat) |
 | `conversation.created` | Percakapan baru dibuat |
 | `conversation.assigned` | Penanggung jawab percakapan berubah |
 | `conversation.handover_to_human` | AI menyerahkan percakapan ke staf |
+| `conversation.handover_changed` | Serah terima ke staf dimulai atau selesai (tanpa isi chat) |
 | `conversation.resolved` | Percakapan diselesaikan |
 | `contact.created` | Kontak baru dibuat |
 | `contact.updated` | Data kontak berubah |
+| `contact.opt_out_changed` | Tingkat berhenti pelanggan berubah: promosi saja, semua pesan otomatis, atau aktif lagi |
 | `contact.merged` | Dua kontak digabung |
 | `deal.created` | Deal baru dibuat |
 | `deal.stage_changed` | Deal pindah tahap |
@@ -49,11 +56,14 @@ URL harus HTTPS dan mengarah ke alamat publik. Alamat internal ditolak. Untuk pe
 
 Status `delivered` dan `read` dikirim sebagai `message.status_updated`. `message.sent` dikirim sekali, saat channel menerima pesan.
 
+Event `message_status.*`, `contact.opt_out_changed`, dan `conversation.handover_changed` dibuat untuk sistem luar yang tidak boleh menyimpan chat: isinya hanya ID, waktu, status, dan penanda. `message_status.*` hanya untuk pesan yang dikirim lewat `POST /api/v1/messages`.
+
 ## Format kiriman
 
 ```json
 {
   "id": "evt_4f1c9e2ab0d14c7f8a6e",
+  "event_id": "evt_4f1c9e2ab0d14c7f8a6e",
   "event": "order.paid",
   "timestamp": "2026-12-23T03:32:10.000Z",
   "workspace_id": "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10",
@@ -77,6 +87,7 @@ Dikirim saat AI, alur otomatis, atau staf menyerahkan percakapan ke manusia. `re
 ```json
 {
   "id": "evt_4f1c9e2ab0d14c7f8a6e",
+  "event_id": "evt_4f1c9e2ab0d14c7f8a6e",
   "event": "conversation.handover_to_human",
   "timestamp": "2026-12-23T03:32:10.000Z",
   "workspace_id": "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10",

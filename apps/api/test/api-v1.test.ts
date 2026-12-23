@@ -33,7 +33,7 @@ async function makeKey(w: { ws: string; user: string }, scopes: string[] = [...A
 }
 async function api(method: string, path: string, body?: unknown, o: { key?: string | null; headers?: Record<string, string> } = {}) {
   const key = o.key === undefined ? A.key : o.key;
-  const res = await fetch(`${BASE}/api/v1${path}`, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...o.headers }, body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined });
+  const res = await fetch(`${BASE}/api/v1${path}`, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(path === '/messages' ? { 'idempotency-key': `uji-${newToken(9)}` } : {}), ...o.headers }, body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined });
   return { status: res.status, headers: res.headers, json: (await res.json()) as any };
 }
 async function good(method: string, path: string, body?: unknown, o = {}) {

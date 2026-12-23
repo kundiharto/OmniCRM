@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { apiKeys, apiRequestLog, groupModerationActions, groupRules, waLinks, webhookDeliveries, webhooks } from '@omni/db';
 import { decrypt, encrypt, newToken, sha256 } from '@omni/server';
-import { visibleChannelIds, requirePerm } from '../auth.ts';
+import { visibleChannelIds, requirePerm, type AuthUser } from '../auth.ts';
+import { mayRepresentUsers } from '../api-v1/acting-user.ts';
 import { HttpError, db } from '../context.ts';
 import { audit } from '../services/audit.ts';
 import { reinvite, syncModeratedGroups } from '../services/groups.ts';
@@ -89,12 +91,19 @@ const ruleSet = z.object({
   newMember: z.object({ enabled: z.boolean(), hours: z.number().int().min(1).max(168).default(24) }).optional(),
 });
 
+const publicKey = ({ hash: _h, assertionSecretEnc: _s, ...k }: typeof apiKeys.$inferSelect) => k;
+function newIntegration(me: AuthUser, clientId?: string | null) {
+  if (!mayRepresentUsers(me)) throw new HttpError(403, 'Kunci integrasi bisa mewakili semua user, jadi hanya admin penuh yang boleh membuat atau menggantinya');
+  const secret = `omni_sign_${newToken(32)}`;
+  return { secret, cols: { actorMode: 'assertion' as const, clientId: clientId ?? randomUUID(), assertionSecretEnc: encrypt(secret) } };
+}
+
 export async function integrationRoutes(app: FastifyInstance) {
   // ── API key ──
   app.get('/api-keys', async (req) => {
     const me = requirePerm(req, 'developers.manage');
     const rows = await db.select().from(apiKeys).where(eq(apiKeys.workspaceId, me.workspaceId)).orderBy(desc(apiKeys.createdAt));
-    return { scopes: ALL_SCOPES, defaultRateLimit: DEFAULT_RATE, keys: rows.map(({ hash: _h, ...r }) => r) };
+    return { scopes: ALL_SCOPES, defaultRateLimit: DEFAULT_RATE, keys: rows.map(publicKey) };
   });
 
   app.post('/api-keys', async (req) => {
@@ -106,8 +115,11 @@ export async function integrationRoutes(app: FastifyInstance) {
         ipAllowlist: z.array(z.string().max(64)).max(50).default([]),
         rateLimitPerMinute: z.number().int().min(10).max(1200).default(DEFAULT_RATE),
         expiresInDays: z.number().int().min(1).max(3650).nullable().default(null),
+        /** assertion = kunci integrasi: tiap permintaan membawa bukti user bertanda tangan (ADR-0050) */
+        actorMode: z.enum(['creator', 'assertion']).default('creator'),
       })
       .parse(req.body);
+    const integration = body.actorMode === 'assertion' ? newIntegration(me) : null;
     const key = `omni_live_${newToken(24)}`;
     const [row] = await db
       .insert(apiKeys)
@@ -121,11 +133,11 @@ export async function integrationRoutes(app: FastifyInstance) {
         rateLimitPerMinute: body.rateLimitPerMinute,
         expiresAt: body.expiresInDays ? new Date(Date.now() + body.expiresInDays * 86400_000) : null,
         createdBy: me.id,
+        ...(integration?.cols ?? {}),
       })
       .returning();
-    const { hash: _h, ...rest } = row!;
-    await audit({ workspaceId: me.workspaceId, id: me.id, name: me.name, role: me.role }, 'api_key.create', 'api_key', row!.id, null, { name: body.name, scopes: body.scopes }, req.ip);
-    return { ...rest, key }; // ditampilkan sekali
+    await audit({ workspaceId: me.workspaceId, id: me.id, name: me.name, role: me.role }, 'api_key.create', 'api_key', row!.id, null, { name: body.name, scopes: body.scopes, actorMode: body.actorMode }, req.ip);
+    return { ...publicKey(row!), key, ...(integration ? { assertionSecret: integration.secret } : {}) }; // ditampilkan sekali
   });
 
   /** Ganti kunci: kunci baru dengan pengaturan sama, kunci lama langsung dicabut */
@@ -133,15 +145,18 @@ export async function integrationRoutes(app: FastifyInstance) {
     const me = requirePerm(req, 'developers.manage');
     const id = z.uuid().parse((req.params as { id: string }).id);
     const key = `omni_live_${newToken(24)}`;
+    let secret: string | undefined;
     const row = await db.transaction(async (tx) => {
       const [old] = await tx.update(apiKeys).set({ revokedAt: new Date() }).where(and(eq(apiKeys.id, id), eq(apiKeys.workspaceId, me.workspaceId), isNull(apiKeys.revokedAt))).returning();
       if (!old) throw new HttpError(404, 'API key tidak ditemukan atau sudah dicabut');
-      const [created] = await tx.insert(apiKeys).values({ workspaceId: me.workspaceId, name: old.name, prefix: key.slice(0, 16), hash: sha256(key), scopes: old.scopes, ipAllowlist: old.ipAllowlist, rateLimitPerMinute: old.rateLimitPerMinute, expiresAt: old.expiresAt, createdBy: me.id }).returning();
+      // Rahasia bukti user ikut diganti, sedangkan client_id tetap agar deduplikasi & rekonsiliasi tidak terputus
+      const integration = old.actorMode === 'assertion' ? newIntegration(me, old.clientId) : null;
+      secret = integration?.secret;
+      const [created] = await tx.insert(apiKeys).values({ workspaceId: me.workspaceId, name: old.name, prefix: key.slice(0, 16), hash: sha256(key), scopes: old.scopes, ipAllowlist: old.ipAllowlist, rateLimitPerMinute: old.rateLimitPerMinute, expiresAt: old.expiresAt, createdBy: me.id, ...(integration?.cols ?? {}) }).returning();
       return created!;
     });
     await audit({ workspaceId: me.workspaceId, id: me.id, name: me.name, role: me.role }, 'api_key.rotate', 'api_key', row.id, null, { replaced: id }, req.ip);
-    const { hash: _h, ...rest } = row;
-    return { ...rest, key };
+    return { ...publicKey(row), key, ...(secret ? { assertionSecret: secret } : {}) };
   });
 
   app.delete('/api-keys/:id', async (req) => {

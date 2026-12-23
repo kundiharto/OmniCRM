@@ -31,17 +31,17 @@ export const channelOut = (c: typeof channels.$inferSelect) => {
 
 export const Contact = z.object({
   id: uuid(), external_id: str('CUST-0091').nullable(), name: str('Budi Santoso').nullable(), phone_e164: str('+6281234567890').nullable(), email: str('budi@contoh.co.id').nullable(),
-  company: str('Toko Maju Jaya').nullable(), salutation: str('Bapak').nullable(), is_vip: bool(false), source: str('api').nullable(), consent: z.enum(['unknown', 'opted_in', 'opted_out']).meta({ example: 'opted_in' }),
+  company: str('Toko Maju Jaya').nullable(), salutation: str('Bapak').nullable(), is_vip: bool(false), source: str('api').nullable(), consent: z.enum(['unknown', 'opted_in', 'opted_out']).meta({ example: 'opted_in' }), marketing_opt_out: bool(false), transactional_opt_out: bool(false).meta({ description: 'hard DNC: semua pesan otomatis & ERP diblokir', example: false }),
   lead_status_id: uuid().nullable(), owner_id: uuid().nullable(), tags: z.array(z.string()).meta({ example: ['Reseller'] }), custom_fields: record({ kota: 'Bandung', instagram: '@tokomaju' }),
   address: z.object({ country_code: str('ID').nullable(), region_code: str('32.73.02.1001', 'Kode wilayah Kemendagri').nullable(), postal_code: str('40135').nullable() }),
-  deep_link: str('https://crm.contoh.co.id/contacts?id=…', 'Tautan ke kontak di aplikasi'), created_at: ts(),
+  deep_link: str('https://crm.contoh.co.id/contacts?id=…', 'Tautan ke kontak di aplikasi'), created_at: ts(), updated_at: ts(),
 });
 export async function contactsOut(rows: (typeof contacts.$inferSelect)[]) {
   const t = rows.length ? await db.select({ c: contactTags.contactId, n: tags.name }).from(contactTags).innerJoin(tags, eq(tags.id, contactTags.tagId)).where(inArray(contactTags.contactId, rows.map((r) => r.id))) : [];
   return rows.map((c) => ({
-    id: c.id, external_id: c.externalId, name: c.name ?? c.channelDisplayName, phone_e164: e164(c.phone), email: c.email, company: c.company, salutation: c.salutation, is_vip: c.isVip, source: c.source, consent: c.consentStatus,
+    id: c.id, external_id: c.externalId, name: c.name ?? c.channelDisplayName, phone_e164: e164(c.phone), email: c.email, company: c.company, salutation: c.salutation, is_vip: c.isVip, source: c.source, consent: c.consentStatus, marketing_opt_out: c.consentStatus === 'opted_out', transactional_opt_out: c.transactionalOptOut,
     lead_status_id: c.leadStatusId, owner_id: c.ownerUserId, tags: t.filter((x) => x.c === c.id).map((x) => x.n), custom_fields: c.customAttrs, address: { country_code: c.countryCode, region_code: c.regionCode, postal_code: c.postalCode },
-    deep_link: link(`/contacts?id=${c.id}`), created_at: c.createdAt,
+    deep_link: link(`/contacts?id=${c.id}`), created_at: c.createdAt, updated_at: c.updatedAt ?? c.createdAt,
   }));
 }
 
@@ -91,6 +91,14 @@ export const messageOut = (m: typeof messages.$inferSelect) => {
     status: m.deliveryStatus, awaiting_approval: m.approvalStatus === 'pending', error: m.error, reply_to_message_id: m.replyToMessageId, created_at: m.createdAt,
   };
 };
+
+/** Status pesan tanpa isi chat: rekonsiliasi & webhook message_status.* (ADR-0050) */
+export const MessageStatus = z.object({
+  message_id: uuid(), idempotency_key: str('INV-2026-0042-kirim').nullable(), inbox_id: uuid(), conversation_id: uuid(), conversation_url: str('https://crm.contoh.co.id/inbox/…'), status: z.enum(['pending', 'sent', 'delivered', 'read', 'failed']).meta({ example: 'read' }), awaiting_approval: bool(false), error_code: z.string().nullable().meta({ example: null }),
+  sent_at: ts().nullable(), delivered_at: ts('2026-12-23T03:32:12.000Z').nullable(), read_at: ts('2026-12-23T03:35:40.000Z').nullable(), failed_at: ts().nullable().meta({ format: 'date-time', example: null }), replied_at: ts().nullable().meta({ format: 'date-time', example: null }), created_at: ts(), updated_at: ts('2026-12-23T03:35:40.000Z'),
+});
+export const Inbox = z.object({ id: uuid(), name: str('WhatsApp Toko'), phone_e164: str('+628123456789').nullable(), channel_type: z.enum(CHANNEL_TYPES).meta({ example: 'wa_baileys' }), department_tag: z.string().nullable().meta({ example: null, description: 'Selalu null; disediakan untuk masa depan' }), is_active: bool(true), connected: bool(true) });
+export const ContactMatchOut = z.object({ match_count: int(2), ambiguous: bool(true), candidates: z.array(z.object({ id: uuid(), name: str('Budi Santoso').nullable(), updated_at: ts() })).meta({ example: [{ id: ID, name: 'Budi Santoso', updated_at: '2026-12-23T03:32:10.000Z' }, { id: '7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33', name: 'Pak Budi', updated_at: '2026-11-02T07:10:00.000Z' }] }) });
 
 export const Note = z.object({ id: uuid(), conversation_id: uuid(), text: str('Pelanggan minta dihubungi setelah jam 3 sore.').nullable(), author_id: uuid().nullable(), author_type: str('user'), created_at: ts() });
 export const noteOut = (m: typeof messages.$inferSelect) => ({ id: m.id, conversation_id: m.conversationId, text: m.body, author_id: m.senderId, author_type: m.senderType, created_at: m.createdAt });
@@ -155,4 +163,4 @@ export const linkOut = (l: typeof waLinks.$inferSelect & { url: string }) => ({ 
 
 export const Ok = z.object({ ok: z.boolean().meta({ example: true }) });
 /** Nama skema di OpenAPI components */
-export const ENTITIES = { Channel, Contact, Conversation, Message, Note, Handover, Stage, Pipeline, Deal, Ticket, Order, Template, Broadcast, AiAgent, KbDocument, TrackingLink, Ok };
+export const ENTITIES = { MessageStatus, Inbox, ContactMatch: ContactMatchOut, Channel, Contact, Conversation, Message, Note, Handover, Stage, Pipeline, Deal, Ticket, Order, Template, Broadcast, AiAgent, KbDocument, TrackingLink, Ok };

@@ -1,4 +1,5 @@
 import { Worker } from 'bullmq';
+import { markReplied } from './api-status.ts';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { channels, contactIdentities, contacts, conversations, messages, waLinks, type FirstTouch } from '@omni/db';
 import { QUEUES, WS, type ChannelEvent, type DeliveryStatus, type NormalizedInbound } from '@omni/shared';
@@ -212,7 +213,7 @@ export async function ingestInbound(msg: NormalizedInbound) {
       createdAt,
     })
     .onConflictDoNothing()
-    .returning({ id: messages.id });
+    .returning({ id: messages.id, quotedId: messages.replyToMessageId });
   if (!inserted) return; // duplikat (webhook/event terkirim ulang)
 
   const preview = (msg.group ? `${msg.group.participantName ?? msg.group.participantPhone ?? 'Anggota'}: ` : '') + previewOf(msg.text, msg.attachments);
@@ -234,6 +235,7 @@ export async function ingestInbound(msg: NormalizedInbound) {
       .set({ lastMessageAt: createdAt, lastMessagePreview: preview, quarantined: true, status: 'resolved' })
       .where(eq(conversations.id, conv.id));
   } else {
+    if (!isGroup) await markReplied(conv.id, { id: inserted.id, at: createdAt, quotedId: inserted.quotedId }).catch((err) => log.error({ err }, 'penanda balasan pesan API gagal'));
     await db
       .update(conversations)
       .set({

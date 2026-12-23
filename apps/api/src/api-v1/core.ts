@@ -7,13 +7,16 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError, z } from 'zod';
 import { apiKeys, apiRequestLog, users } from '@omni/db';
-import { sha256 } from '@omni/server';
+import { decrypt, sha256 } from '@omni/server';
 import type { ApiV1Scope, Permission } from '@omni/shared';
 import { INTERNAL_CALL, assertPerm, internalActor, loadUserAccess, type AuthUser } from '../auth.ts';
 import { HttpError, db, isUniqueViolation, log, redis } from '../context.ts';
+import { audit } from '../services/audit.ts';
 import { maskPayload } from '../services/masking.ts';
+import { ASSERTION_HEADER, loadActingUser, mayRepresentUsers, verifyAssertion } from './acting-user.ts';
 
-export type ErrorCode = 'bad_request' | 'unauthorized' | 'forbidden' | 'insufficient_scope' | 'not_found' | 'conflict' | 'idempotency_conflict' | 'validation_error' | 'rate_limited' | 'internal_error' | 'upstream_error';
+export const ERROR_CODES = ['bad_request', 'idempotency_key_required', 'unauthorized', 'user_assertion_required', 'invalid_user_assertion', 'forbidden', 'insufficient_scope', 'inbox_access_denied', 'acting_user_inactive', 'not_found', 'conflict', 'contact_ambiguous', 'send_blocked', 'idempotency_conflict', 'validation_error', 'rate_limited', 'internal_error'] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number] | 'upstream_error';
 const CODE_OF: Record<number, ErrorCode> = { 400: 'bad_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 422: 'validation_error', 429: 'rate_limited' };
 
 export class ApiError extends Error {
@@ -24,11 +27,18 @@ export class ApiError extends Error {
 export const notFound = (what: string) => new ApiError(404, 'not_found', `${what} tidak ditemukan`);
 export const invalid = (message: string, path?: string) => new ApiError(422, 'validation_error', message, path ? [{ path, message }] : undefined);
 
-export interface V1Key { id: string; name: string; workspaceId: string; scopes: string[]; prefix: string; rateLimitPerMinute: number; expiresAt: Date | null; ipAllowlist: string[] }
+export interface V1Key { id: string; name: string; workspaceId: string; scopes: string[]; prefix: string; rateLimitPerMinute: number; expiresAt: Date | null; ipAllowlist: string[]; actorMode: 'creator' | 'assertion'; /** Tetap sama saat kunci diganti */ clientId: string }
 export interface Ctx<P = Record<string, string>, Q = Record<string, unknown>, B = Record<string, unknown>> {
   key: V1Key;
-  /** Pembuat kunci: izin peran & cakupan datanya ikut berlaku */
+  /** Pelaku: pembuat kunci, atau user pada bukti bertanda tangan bila kunci integrasi. Izin peran & cakupan datanya berlaku */
   actor: AuthUser;
+  /** true bila `actor` berasal dari bukti user; false pada kunci biasa dan panggilan layanan */
+  acting: boolean;
+  /** Panggilan layanan: kunci integrasi tanpa user, hanya pada endpoint `service` */
+  service: boolean;
+  idempotency: { key: string; fingerprint: string } | null;
+  /** Tandai respons sebagai hasil permintaan sebelumnya */
+  replayed: () => void;
   ws: string;
   params: P;
   query: Q;
@@ -67,6 +77,12 @@ export interface RouteDef {
   paginated?: boolean;
   /** Mendukung header Idempotency-Key */
   idempotent?: boolean;
+  /** Tolak bila Idempotency-Key tidak ada */
+  idempotencyRequired?: boolean;
+  /** Boleh dipakai kunci integrasi tanpa bukti user: hanya data direktori & metadata, tidak pernah isi chat atau pengiriman */
+  service?: boolean;
+  /** Pemeriksaan hak akses yang harus lulus sebelum hasil idempotensi lama boleh dikembalikan */
+  authorize?: (c: any) => Promise<void>;
   /** Status sukses (bawaan 200) */
   status?: 200 | 201 | 202;
   /** Batas khusus per menit untuk endpoint mahal, di samping batas kunci */
@@ -80,7 +96,7 @@ export const ROUTES: RouteDef[] = [];
 
 type Out<S> = S extends z.ZodType ? z.output<S> : Record<string, never>;
 export function route<P extends z.ZodObject | undefined = undefined, Q extends z.ZodObject | undefined = undefined, B extends z.ZodType | undefined = undefined>(
-  def: Omit<RouteDef, 'handler' | 'params' | 'query' | 'body'> & { params?: P; query?: Q; body?: B; handler: (c: Ctx<P extends z.ZodType ? z.output<P> : any, Out<Q>, Out<B>>) => Promise<unknown> },
+  def: Omit<RouteDef, 'handler' | 'authorize' | 'params' | 'query' | 'body'> & { params?: P; query?: Q; body?: B; authorize?: (c: Ctx<P extends z.ZodType ? z.output<P> : any, Out<Q>, Out<B>>) => Promise<void>; handler: (c: Ctx<P extends z.ZodType ? z.output<P> : any, Out<Q>, Out<B>>) => Promise<unknown> },
 ) {
   if (ROUTES.some((r) => (r.method === def.method && r.path === def.path) || r.operationId === def.operationId)) throw new Error(`Endpoint ganda: ${def.method} ${def.path} (${def.operationId})`);
   // Semua :param tanpa skema sendiri dianggap UUID
@@ -92,7 +108,7 @@ export function route<P extends z.ZodObject | undefined = undefined, Q extends z
 // ── Autentikasi, kuota, idempotensi ──────────────────────────────────────────
 declare module 'fastify' {
   interface FastifyRequest {
-    v1?: { key: V1Key; started: number };
+    v1?: { key: V1Key; started: number; actor: AuthUser; creator: { id: string; name: string } };
   }
 }
 
@@ -110,7 +126,7 @@ function ipAllowed(ip: string, list: string[]) {
   return bl.check(clean, isIP(clean) === 6 ? 'ipv6' : 'ipv4');
 }
 
-async function authenticate(req: FastifyRequest): Promise<{ key: V1Key; actor: AuthUser }> {
+async function authenticate(req: FastifyRequest): Promise<{ key: V1Key; actor: AuthUser; secretEnc: string | null }> {
   const auth = req.headers.authorization;
   const raw = (/^Bearer\s+(.+)$/i.exec(auth ?? '')?.[1] ?? (req.headers['x-api-key'] as string | undefined) ?? '').trim();
   if (!raw) throw new ApiError(401, 'unauthorized', 'API key tidak ada. Kirim header Authorization: Bearer <api_key>');
@@ -123,9 +139,32 @@ async function authenticate(req: FastifyRequest): Promise<{ key: V1Key; actor: A
   const actor = await loadUserAccess(k.createdBy, k.workspaceId);
   const [creator] = await db.select({ active: users.active }).from(users).where(eq(users.id, k.createdBy));
   if (!actor || !creator?.active) throw new ApiError(401, 'unauthorized', 'Pembuat API key sudah dinonaktifkan');
+  if (k.actorMode === 'assertion' && (!k.clientId || !k.assertionSecretEnc || !mayRepresentUsers(actor))) throw new ApiError(401, 'unauthorized', 'Kunci integrasi tidak berlaku: pembuatnya tidak lagi berhak penuh atas workspace');
   void db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, k.id)).catch(() => undefined);
   // Wajib ganti sandi/2FA hanya berlaku untuk login staf, bukan kunci mesin
-  return { key: { id: k.id, name: k.name, workspaceId: k.workspaceId, scopes: k.scopes, prefix: k.prefix, rateLimitPerMinute: k.rateLimitPerMinute, expiresAt: k.expiresAt, ipAllowlist: k.ipAllowlist }, actor: { ...actor, pending: null } };
+  return { key: { id: k.id, name: k.name, workspaceId: k.workspaceId, scopes: k.scopes, prefix: k.prefix, rateLimitPerMinute: k.rateLimitPerMinute, expiresAt: k.expiresAt, ipAllowlist: k.ipAllowlist, actorMode: k.actorMode, clientId: k.clientId ?? k.id }, actor: { ...actor, pending: null }, secretEnc: k.assertionSecretEnc };
+}
+
+/** Siapa yang bertindak. Kunci integrasi tidak pernah meminjam hak pembuatnya untuk data percakapan (confused deputy). */
+async function resolveActor(req: FastifyRequest, def: RouteDef, key: V1Key, creator: AuthUser, secretEnc: string | null): Promise<{ actor: AuthUser; acting: boolean; service: boolean }> {
+  const raw = req.headers[ASSERTION_HEADER];
+  if (key.actorMode !== 'assertion') {
+    // Jangan diam-diam diabaikan: pemanggil mengira haknya dibatasi ke user itu
+    if (raw !== undefined) throw new ApiError(400, 'bad_request', 'API key ini bukan kunci integrasi, jadi X-Omni-User-Assertion tidak berlaku. Buat kunci integrasi di Pengaturan → Developer.');
+    return { actor: creator, acting: false, service: false };
+  }
+  if (raw === undefined) {
+    if (def.service) return { actor: creator, acting: false, service: true };
+    throw new ApiError(401, 'user_assertion_required', 'Kunci integrasi wajib menyertakan X-Omni-User-Assertion berisi bukti user bertanda tangan');
+  }
+  const bad = (reason: string) => new ApiError(401, 'invalid_user_assertion', 'Bukti user tidak valid', { reason });
+  const v = verifyAssertion(String(raw), decrypt(secretEnc!), key.clientId);
+  if (!v.ok) throw bad(v.reason);
+  const found = await loadActingUser(v.sub, key.workspaceId);
+  if (!found) throw bad('unknown_user');
+  req.v1!.actor = found.user;
+  if (!found.active) throw new ApiError(403, 'acting_user_inactive', 'User yang bertindak sudah dinonaktifkan di Omni CRM');
+  return { actor: found.user, acting: true, service: false };
 }
 
 async function hit(bucket: string) {
@@ -147,12 +186,23 @@ async function rateLimit(key: V1Key, def: RouteDef, reply: FastifyReply) {
 }
 
 const IDEM_TTL = 86_400;
-async function withIdempotency(req: FastifyRequest, reply: FastifyReply, key: V1Key, def: RouteDef, run: () => Promise<{ status: number; body: unknown }>) {
+/** Isi permintaan + pelaku: hasil milik satu user tidak pernah dikembalikan ke user lain. */
+const fingerprint = (req: FastifyRequest, actor: AuthUser, acting: boolean) => sha256(`${acting ? actor.id : ''}${JSON.stringify(req.body ?? null)}`);
+function idempotencyKey(req: FastifyRequest, def: RouteDef, integration: boolean) {
   const raw = req.headers['idempotency-key'];
-  if (!def.idempotent || raw === undefined) return run();
+  if (!def.idempotent) return null;
+  if (raw === undefined) {
+    // Integrasi selalu bisa mencoba ulang dengan aman
+    if (def.idempotencyRequired || integration) throw new ApiError(400, 'idempotency_key_required', 'Header Idempotency-Key wajib untuk endpoint ini, agar percobaan ulang tidak mengirim dua kali');
+    return null;
+  }
   if (typeof raw !== 'string' || !/^[\w.:-]{8,128}$/.test(raw)) throw new ApiError(400, 'bad_request', 'Idempotency-Key harus 8–128 karakter: huruf, angka, dan . _ : -');
-  const rk = `api:v1:idem:${key.id}:${sha256(`${def.method} ${req.url.split('?')[0]}:${raw}`)}`;
-  const fp = sha256(JSON.stringify(req.body ?? null));
+  return raw;
+}
+async function withIdempotency(req: FastifyRequest, reply: FastifyReply, key: V1Key, def: RouteDef, idem: Ctx['idempotency'], run: () => Promise<{ status: number; body: unknown }>) {
+  if (!idem) return run();
+  const { key: raw, fingerprint: fp } = idem;
+  const rk = `api:v1:idem:${key.clientId}:${sha256(`${def.method} ${req.url.split('?')[0]}:${raw}`)}`;
   const claimed = await redis.set(rk, JSON.stringify({ fp }), 'EX', IDEM_TTL, 'NX');
   if (!claimed) {
     const saved = JSON.parse((await redis.get(rk)) ?? '{}') as { fp?: string; status?: number; body?: unknown };
@@ -202,8 +252,15 @@ export function registerV1(app: FastifyInstance, root: FastifyInstance) {
       .values({ workspaceId: req.v1.key.workspaceId, keyId: req.v1.key.id, method: req.method, path: req.routeOptions.url ?? '/api/v1', status: reply.statusCode, latencyMs: Date.now() - req.v1.started, ip: req.ip })
       .catch((err) => log.error({ err }, 'log API gagal'));
   });
-  app.setErrorHandler((err, req, reply) => {
+  app.setErrorHandler(async (err, req, reply) => {
     const e = toApiError(err, req);
+    // Penolakan hak akses & bukti user palsu selalu berjejak: siapa, kunci mana, endpoint & inbox mana
+    if (req.v1 && ((e.status === 403 && e.code !== 'insufficient_scope') || e.code === 'invalid_user_assertion')) {
+      const forged = e.code === 'invalid_user_assertion';
+      const inbox = (e.details as { inbox_id?: string } | undefined)?.inbox_id;
+      const { key, actor } = req.v1;
+      await audit(forged ? { workspaceId: key.workspaceId, id: null, name: `API key: ${key.name}` } : actor, forged ? 'api_v1.assertion_rejected' : 'api_v1.access_denied', inbox ? 'channel' : 'api_key', inbox ?? key.id, e.message, { code: e.code, route: `${req.method} ${req.routeOptions.url ?? ''}`, params: req.params, api_key_id: key.id, request_id: req.id, ...(forged ? { detail: e.details } : {}) }, req.ip);
+    }
     return reply.code(e.status).headers(e.headers).send(errorBody(e, req));
   });
   app.setNotFoundHandler((req, reply) => reply.code(404).send(errorBody(new ApiError(404, 'not_found', `Endpoint ${req.method} ${req.url.split('?')[0]} tidak ada. Lihat /docs/api`), req)));
@@ -216,11 +273,15 @@ export function registerV1(app: FastifyInstance, root: FastifyInstance) {
         req.guarded = true;
         let key: V1Key | undefined;
         let actor: AuthUser | undefined;
+        let acting = false;
+        let service = false;
         if (def.scope !== 'public') {
-          ({ key, actor } = await authenticate(req));
-          req.v1 = { key, started: Date.now() - Math.round(reply.elapsedTime) };
+          const auth = await authenticate(req);
+          ({ key, actor } = auth);
+          req.v1 = { key, actor, creator: { id: actor.id, name: actor.name }, started: Date.now() - Math.round(reply.elapsedTime) };
           await rateLimit(key, def, reply);
           if (def.scope && !key.scopes.includes(def.scope)) throw new ApiError(403, 'insufficient_scope', `API key tidak punya scope "${def.scope}"`, { required_scope: def.scope });
+          ({ actor, acting, service } = await resolveActor(req, def, key, actor, auth.secretEnc));
         }
         let params: unknown;
         try {
@@ -230,8 +291,10 @@ export function registerV1(app: FastifyInstance, root: FastifyInstance) {
         }
         const query = (def.query ?? z.strictObject({})).parse(req.query ?? {});
         const body = def.body ? def.body.parse(req.body ?? {}) : {};
+        const idemKey = idempotencyKey(req, def, acting);
+        const idem = idemKey && actor ? { key: idemKey, fingerprint: fingerprint(req, actor, acting) } : null;
         const c: Ctx = {
-          key: key!, actor: actor!, ws: key?.workspaceId ?? '', params: params as Record<string, string>, query, body: body as Record<string, unknown>, req,
+          key: key!, actor: actor!, acting, service, idempotency: idem, replayed: () => void reply.header('Idempotent-Replay', 'true'), ws: key?.workspaceId ?? '', params: params as Record<string, string>, query, body: body as Record<string, unknown>, req,
           mask: (v) => (actor?.masked.size ? maskPayload(v, actor.masked) : v),
           need: (p) => assertPerm(actor!, p),
           internal: async <T,>(method: string, url: string, payload?: unknown) => {
@@ -242,7 +305,8 @@ export function registerV1(app: FastifyInstance, root: FastifyInstance) {
             return json;
           },
         };
-        const out = await withIdempotency(req, reply, key!, def, async () => {
+        await def.authorize?.(c);
+        const out = await withIdempotency(req, reply, key!, def, idem, async () => {
           const result = (await def.handler(c)) as unknown;
           const p = result && typeof result === 'object' && '__page' in result ? (result as Paged<unknown>) : null;
           // JSON bolak-balik: tanggal menjadi ISO 8601; skema keluaran membuang bidang yang tidak didokumentasikan

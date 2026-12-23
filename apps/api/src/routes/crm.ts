@@ -100,6 +100,8 @@ export async function crmRoutes(app: FastifyInstance) {
         ownerUserId: z.string().nullable().optional(),
         source: z.string().max(60).nullable().optional(),
         consentStatus: z.enum(['unknown', 'opted_in', 'opted_out']).optional(),
+        /** true = berhenti total (semua pesan otomatis & ERP); ADR-0050 */
+        transactionalOptOut: z.boolean().optional(),
         // Smart Contact (ADR-0031)
         salutation: z.enum(SALUTATIONS).nullable().optional(),
         dobDay: z.number().int().min(1).max(31).nullable().optional(),
@@ -138,7 +140,7 @@ export async function crmRoutes(app: FastifyInstance) {
     }
     const extra: Record<string, unknown> = {};
     if (body.consentStatus === 'opted_in') Object.assign(extra, { consentSource: `manual:${me.id}`, consentAt: new Date(), optedOutAt: null });
-    if (body.consentStatus === 'opted_out') Object.assign(extra, { optedOutAt: new Date() });
+    if (body.consentStatus === 'opted_out' || body.transactionalOptOut) Object.assign(extra, { optedOutAt: new Date() });
     if (body.pipelineStageId) {
       const [stage] = await db
         .select({ id: pipelineStages.id })

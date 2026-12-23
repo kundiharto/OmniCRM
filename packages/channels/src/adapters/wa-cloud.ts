@@ -171,7 +171,7 @@ export const waCloudAdapter: HttpChannelAdapter<WaCloudConfig> = {
           if (!status) continue;
           const err = s.errors?.[0];
           const update: StatusUpdate = { externalId: s.id, status };
-          if (err) update.error = `${err.title ?? 'Error'}${err.error_data?.details ? `: ${err.error_data.details}` : ''}`.slice(0, 300);
+          if (err) update.error = `${err.code ? `(#${err.code}) ` : ''}${err.title ?? 'Error'}${err.error_data?.details ? `: ${err.error_data.details}` : ''}`.slice(0, 300);
           out.statuses.push(update);
         }
       }

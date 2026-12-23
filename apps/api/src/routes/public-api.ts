@@ -5,11 +5,13 @@ import { z } from 'zod';
 import { apiKeys, apiRequestLog, bookings, campaignRecipients, campaigns, channels, deals, orders, tasks, tickets, contactIdentities, contacts, conversations, messages, messageTemplates, users, webhooks } from '@omni/db';
 import { CHANNEL_CAPABILITIES } from '@omni/shared';
 import { sha256 } from '@omni/server';
-import type { AuthUser } from '../auth.ts';
+import { loadActingUser } from '../api-v1/acting-user.ts';
+import { visibleChannelIds, type AuthUser } from '../auth.ts';
 import { HttpError, db, log, redis, settings } from '../context.ts';
 import { effectiveConsent } from '../services/campaigns.ts';
 import { checkWhatsApp, ensureConversation, waRpc } from '../services/conversation-start.ts';
 import { getChannel } from '../services/ingest.ts';
+import { sendOtp } from '../services/otp.ts';
 import { sendMessage } from '../services/outbound.ts';
 import { emitWebhook } from '../services/webhooks.ts';
 import { campaignBody, createCampaign } from './campaigns.ts';
@@ -60,6 +62,8 @@ async function authenticate(req: FastifyRequest) {
   const [k] = await db.select().from(apiKeys).where(eq(apiKeys.hash, sha256(raw)));
   if (!k || k.revokedAt) throw new HttpError(401, 'API key tidak valid atau sudah dicabut');
   if (k.expiresAt && k.expiresAt < new Date()) throw new HttpError(401, 'API key kedaluwarsa');
+  // API lama tidak mengenal user bertindak: kunci integrasi di sini berarti lolos dari ACL inbox (ADR-0050)
+  if (k.actorMode !== 'creator') throw new HttpError(403, 'Kunci integrasi hanya berlaku di /api/v1 dengan bukti user');
   if (!ipAllowed(req.ip, k.ipAllowlist)) throw new HttpError(403, `IP ${req.ip} tidak diizinkan untuk key ini`);
   const [creator] = await db.select({ active: users.active }).from(users).where(eq(users.id, k.createdBy));
   if (!creator?.active) throw new HttpError(401, 'Pembuat API key sudah dinonaktifkan');
@@ -401,19 +405,16 @@ export async function publicApiRoutes(app: FastifyInstance) {
     const b = S.otp.parse(req.body);
     return idempotent(req, reply, async () => {
       const ch = await loadChannel(k.workspaceId, b.channelId);
-      if (ch.type !== 'wa_cloud') throw new HttpError(400, 'OTP hanya lewat WhatsApp Cloud API resmi (ADR-0017). WhatsApp scan-QR tidak dipakai untuk OTP karena berisiko diblokir.');
-      const tpl = await resolveTemplate(ch.id, { id: b.templateId, name: b.templateName });
-      if (tpl.category !== 'AUTHENTICATION') throw new HttpError(400, 'OTP wajib memakai template kategori AUTHENTICATION');
       const phone = normalizePhone(b.to);
       if (!phone) throw new HttpError(400, 'Nomor tidak valid');
-      const rk = `api:otp:${ch.id}:${phone}:${Math.floor(Date.now() / 3600_000)}`;
-      const n = await redis.incr(rk);
-      if (n === 1) await redis.expire(rk, 3700);
-      const OTP_PER_RECIPIENT_PER_HOUR = await settings.get(k.workspaceId, 'api.otpPerRecipientPerHour');
-      if (n > OTP_PER_RECIPIENT_PER_HOUR) throw new HttpError(429, `Maksimal ${OTP_PER_RECIPIENT_PER_HOUR} OTP per jam untuk nomor ini`);
-      const { conv } = await ensureConversation(k.workspaceId, ch, { phone }, { source: 'api_otp' });
-      const hasButton = JSON.stringify(tpl.components).includes('"BUTTON');
-      const msg = await sendMessage(apiActor(k), conv, { template: { id: tpl.id, params: [b.code], buttonParams: hasButton ? [b.code] : [] }, storedBody: '🔐 Kode OTP dikirim (isi tidak disimpan)' }, { meta: { via: 'api', otp: true } });
+      // API lama tidak membatasi per inbox; pengecualian STOP hanya untuk inbox yang boleh diakses pembuat kunci
+      const creator = await loadActingUser(k.createdBy, k.workspaceId);
+      const msg = await sendOtp({
+        channel: ch, phone, code: b.code, template: { id: b.templateId, name: b.templateName }, key: { id: k.keyId, name: k.name },
+        by: { workspaceId: k.workspaceId, id: k.createdBy, name: creator?.user.name, role: creator?.user.role },
+        exempt: !!creator && (await visibleChannelIds(creator.user)).includes(ch.id),
+        conversation: async () => (await ensureConversation(k.workspaceId, ch, { phone }, { source: 'api_otp' })).conv,
+      });
       return { messageId: msg.id, status: msg.deliveryStatus };
     });
   });

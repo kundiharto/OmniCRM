@@ -49,6 +49,7 @@ Kirim `Authorization: Bearer <api_key>`. Bila header itu tidak bisa dipakai, gun
 - Izin efektif = scope kunci **dan** izin peran pembuatnya. Data yang disamarkan untuk peran itu juga disamarkan di API.
 - Bila pembuat kunci dinonaktifkan, kuncinya ikut berhenti.
 - Kunci bisa diberi masa berlaku dan daftar IP. **Ganti** membuat kunci baru dan langsung mencabut yang lama.
+- **Kunci integrasi** (untuk ERP yang dipakai banyak staf) tidak meminjam hak pembuatnya. Tiap permintaan membawa bukti user bertanda tangan di `X-Omni-User-Assertion`, dan hak user itulah yang berlaku. Lihat [kontrak integrasi ClickERP](../clickerp_integration_contract.md).
 - Simpan kunci di server. Jangan menaruhnya di JavaScript situs atau aplikasi ponsel.
 
 ### Scope
@@ -56,10 +57,12 @@ Kirim `Authorization: Bearer <api_key>`. Bila header itu tidak bisa dipakai, gun
 <!-- otomatis:scope -->
 | Scope | Memberi akses ke |
 |---|---|
+| `directory:read` | Lihat daftar user & inbox (untuk pemetaan integrasi) |
 | `channels:read` | Lihat channel & status koneksi |
 | `channels:manage` | Kirim pesan masuk ke Channel Custom |
 | `messages:read` | Baca isi pesan |
 | `messages:send` | Kirim pesan ke pelanggan |
+| `otp:send` | Kirim kode OTP lewat template resmi (tetap sampai walau pelanggan membalas STOP) |
 | `conversations:read` | Lihat percakapan & catatan internal |
 | `conversations:write` | Ubah status, tugaskan, serahkan, dan catat |
 | `contacts:read` | Lihat kontak & riwayatnya |
@@ -113,9 +116,9 @@ Endpoint daftar menerima `page` (mulai 1) dan `limit` (bawaan 25, maksimal 100).
 
 ## Aman diulang: `Idempotency-Key`
 
-Bila koneksi putus setelah Anda mengirim `POST`, Anda tidak tahu apakah permintaannya sampai. Sertakan `Idempotency-Key` (8–128 karakter, unik per aksi), lalu ulangi dengan kunci yang sama:
+Bila koneksi putus setelah Anda mengirim `POST`, Anda tidak tahu apakah permintaannya sampai. Sertakan `Idempotency-Key` (8–128 karakter, unik per aksi; **wajib** untuk `POST /messages`), lalu ulangi dengan kunci yang sama:
 
-- Hasil pertama disimpan 24 jam dan dikembalikan lagi dengan header `Idempotent-Replay: true`.
+- Hasil pertama disimpan 24 jam dan dikembalikan lagi dengan header `Idempotent-Replay: true`. Khusus `POST /messages`, kunci diingat selama pesannya ada.
 - Kunci sama dengan isi berbeda menghasilkan `409 idempotency_conflict`.
 - Kesalahan 4xx tidak disimpan, jadi isi bisa diperbaiki dan dikirim ulang.
 - Kesalahan 5xx **disimpan**, karena pesan mungkin sudah terkirim. Periksa datanya dulu, lalu pakai kunci baru bila memang belum terjadi.
@@ -135,11 +138,17 @@ Batas ini berbeda dari batas kirim WhatsApp. Pesan yang diterima API tetap antre
 | HTTP | `error.code` | Arti dan yang perlu dilakukan |
 |---|---|---|
 | 400 | `bad_request` | Permintaan tidak terbaca atau ditolak aturan bisnis. Baca `message`. |
+| 400 | `idempotency_key_required` | Header `Idempotency-Key` belum ada. |
+| 401 | `user_assertion_required`, `invalid_user_assertion` | Khusus kunci integrasi: bukti user belum ada atau tidak sah. Lihat `details.reason`. |
 | 401 | `unauthorized` | Kunci tidak ada, salah, dicabut, atau kedaluwarsa. |
 | 403 | `insufficient_scope` | Kunci tidak punya scope yang disebut di `details.required_scope`. |
-| 403 | `forbidden` | IP tidak diizinkan, atau peran pembuat kunci tidak punya izin. |
+| 403 | `forbidden` | IP tidak diizinkan, atau peran pelaku tidak punya izin. |
+| 403 | `inbox_access_denied` | Pelaku tidak berhak atas inbox di `details.inbox_id`. Tercatat di log audit. |
+| 403 | `acting_user_inactive` | User yang bertindak sudah dinonaktifkan. |
 | 404 | `not_found` | Data tidak ada, atau di luar cakupan data pembuat kunci. |
 | 409 | `conflict` | Data sudah ada, atau statusnya tidak mengizinkan aksi ini. |
+| 409 | `contact_ambiguous` | Lebih dari satu kontak memakai nomor/email itu. Pilih dari `details.candidates`, lalu kirim `contact_id`. |
+| 409 | `send_blocked` | Khusus kunci integrasi: pengiriman ditahan. Alasannya di `details.blockers`. Setelah STOP, hanya `POST /messages/otp` yang tetap bisa. |
 | 409 | `idempotency_conflict` | `Idempotency-Key` sudah dipakai untuk isi lain, atau masih diproses. |
 | 422 | `validation_error` | Isi tidak valid. `details` menyebut field dan alasannya. |
 | 429 | `rate_limited` | Tunggu sesuai `Retry-After`. |
@@ -152,6 +161,11 @@ Endpoint tanpa scope khusus cukup memakai kunci yang aktif.
 <!-- otomatis:endpoint -->
 | Endpoint | Kegunaan | Scope |
 |---|---|---|
+| `GET /users` | Daftar user | `directory:read` |
+| `GET /inboxes` | Daftar inbox | `directory:read` |
+| `POST /contacts/lookup` | Cari kontak menurut nomor | `contacts:read` |
+| `POST /messages/preflight` | Periksa sebelum kirim | `messages:send` |
+| `POST /messages/status` | Rekonsiliasi status pesan | `messages:send` |
 | `GET /channels` | Daftar channel | `channels:read` |
 | `GET /channels/{id}` | Detail channel | `channels:read` |
 | `GET /channels/{id}/status` | Status koneksi channel | `channels:read` |
@@ -168,6 +182,7 @@ Endpoint tanpa scope khusus cukup memakai kunci yang aktif.
 | `GET /conversations/{id}/messages` | Riwayat pesan | `messages:read` |
 | `GET /messages/{id}` | Detail & status pesan | `messages:read` |
 | `POST /messages` | Kirim pesan | `messages:send` |
+| `POST /messages/otp` | Kirim kode OTP | `otp:send` |
 | `GET /ai/agents` | Daftar agen AI | `ai:read` |
 | `GET /ai/agents/{id}` | Detail agen AI | `ai:read` |
 | `PATCH /ai/agents/{id}` | Ubah agen AI | `ai:manage` |

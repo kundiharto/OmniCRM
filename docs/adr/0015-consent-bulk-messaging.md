@@ -13,7 +13,7 @@ Fase 7 (Kampanye) menambahkan blast dengan variabel, jadwal, follow-up sequence,
 |---|---|---|
 | `service` | Balasan staf/AI dalam percakapan yang diawali pelanggan; konfirmasi pesanan yang diminta pelanggan | Tidak perlu opt-in; tetap tunduk pada aturan engine (mis. jendela 24 jam Cloud API) |
 | `marketing` | Blast, kampanye, follow-up sequence, promosi via API | **Wajib** status `opted_in` |
-| `transactional` | OTP, notifikasi tagihan/pesanan via API | Tidak perlu opt-in marketing; tetap diblokir bila kontak `opted_out` dari semua pesan |
+| `transactional` | OTP, notifikasi tagihan/pesanan via API | Tidak perlu opt-in marketing; tetap diblokir bila kontak berhenti dari semua pesan, kecuali OTP (ADR-0050) |
 
 ### 2. Status persetujuan
 - Disimpan per **identitas channel** (`contact_identities`): `consent_status` (`unknown` · `opted_in` · `opted_out`), `consent_source` (form, import, keyword, manual, api), `consent_at`, `opted_out_at`, `opt_out_scope` (`marketing` · `all`).

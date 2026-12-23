@@ -149,6 +149,7 @@ export async function mergeContactsInto(me: AuthUser, survivor: ContactRow, sour
         pipelineStageId: fill('pipelineStageId'),
         dealValue: fill('dealValue'),
         consentStatus,
+        transactionalOptOut: survivor.transactionalOptOut || source.transactionalOptOut,
         salutation: fill('salutation'),
         isVip: survivor.isVip || source.isVip,
         partnerSince: fill('partnerSince'),
@@ -551,6 +552,8 @@ export async function contactRoutes(app: FastifyInstance) {
           pipelineStageId: b.pipelineStageId,
           dealValue: b.dealValue,
           consentStatus: b.consentStatus,
+          // Berhenti total yang diminta setelah penggabungan tidak boleh hilang karena pembatalan
+          transactionalOptOut: sql`${contacts.transactionalOptOut} or ${b.transactionalOptOut ?? false}`,
           channelDisplayName: b.channelDisplayName ?? null,
           verificationStatus: b.verificationStatus ?? 'verified',
           // Log lama (sebelum ADR-0031) tidak memuat bidang ini

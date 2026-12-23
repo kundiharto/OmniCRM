@@ -3,6 +3,7 @@ import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { parseCsatReply } from '@omni/shared';
 import { contacts, conversations, csatResponses, messages } from '@omni/db';
 import { db, settings } from '../context.ts';
+import { optOutState } from './opt-out.ts';
 import { sendMessage } from './outbound.ts';
 
 type Conv = typeof conversations.$inferSelect;
@@ -12,6 +13,7 @@ export async function maybeSendCsat(conversationId: string): Promise<boolean> {
   if (!(await settings.get<boolean>(conv.workspaceId, 'csat.enabled'))) return false;
   const [c] = await db.select({ isGroup: contacts.isGroup }).from(contacts).where(eq(contacts.id, conv.contactId));
   if (c?.isGroup) return false;
+  if ((await optOutState(conv.workspaceId, { contactId: conv.contactId, identityId: conv.identityId })).transactional) return false;
   const [[had], [prev]] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(messages).where(and(eq(messages.conversationId, conv.id), eq(messages.direction, 'in'))),
     db.select({ id: csatResponses.id }).from(csatResponses).where(eq(csatResponses.conversationId, conv.id)).limit(1),
@@ -42,6 +44,6 @@ export async function handleCsatReply(conv: Conv, text: string): Promise<boolean
   await db.update(csatResponses).set({ status: 'answered', score: parsed.score, comment: parsed.comment, answeredAt: new Date() }).where(eq(csatResponses.id, pending.id));
   // Jawaban survei tidak boleh membuka kembali percakapan yang sudah selesai
   await db.update(conversations).set({ status: 'resolved', unreadCount: 0 }).where(eq(conversations.id, conv.id));
-  await sendMessage({ type: 'system' }, conv, { body: await settings.get<string>(conv.workspaceId, 'csat.thanksText') });
+  await sendMessage({ type: 'system' }, conv, { body: await settings.get<string>(conv.workspaceId, 'csat.thanksText') }, { reply: true });
   return true;
 }

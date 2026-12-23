@@ -19,6 +19,7 @@ import { ensureConversation } from './conversation-start.ts';
 import { massSendBlock } from './wa-business.ts';
 import { getChannel } from './ingest.ts';
 import { friendlyStatusError, queueJobId } from './status-helpers.ts';
+import { optOutState } from './opt-out.ts';
 import { sendMessage } from './outbound.ts';
 
 type Campaign = typeof campaigns.$inferSelect;
@@ -38,9 +39,10 @@ async function pause(c: Campaign, reason: string) {
   log.warn({ campaign: c.id, reason }, 'kampanye dijeda otomatis');
 }
 
-/** Persetujuan efektif: override identitas, kalau tidak ada pakai kontak (ADR-0015 §2). */
+/** Persetujuan efektif: permintaan berhenti (di kontak, identitas, atau kontak ganda) selalu menang; lalu override identitas; lalu kontak (ADR-0015 §2, ADR-0050). */
 export async function effectiveConsent(contactId: string, identityId?: string) {
-  const [c] = await db.select({ s: contacts.consentStatus }).from(contacts).where(eq(contacts.id, contactId));
+  const [c] = await db.select({ s: contacts.consentStatus, ws: contacts.workspaceId }).from(contacts).where(eq(contacts.id, contactId));
+  if (c && (await optOutState(c.ws, { contactId, identityId })).marketing) return 'opted_out' as const;
   if (identityId) {
     const [i] = await db.select({ s: contactIdentities.consentStatus }).from(contactIdentities).where(eq(contactIdentities.id, identityId));
     if (i?.s) return i.s;
@@ -91,6 +93,8 @@ async function processRecipient(c: Campaign, r: Recipient) {
     await db.update(contacts).set({ consentStatus: 'opted_in', consentSource: 'campaign_import', consentAt: new Date() }).where(eq(contacts.id, contact.id));
   }
   const consent = await effectiveConsent(contact.id, identity.id);
+  // Berhenti total juga berlaku untuk kampanye transaksional
+  if ((await optOutState(c.workspaceId, { contactId: contact.id, identityId: identity.id })).transactional) return skip(c, r, 'hard_dnc');
   if (c.category === 'marketing') {
     // Calon kontak / kontak belum diverifikasi tidak pernah menerima kampanye (ADR-0040)
     if (contact.verificationStatus !== 'verified') return skip(c, r, 'belum_diverifikasi');
@@ -188,6 +192,11 @@ async function tickSequences() {
         await db.update(sequenceEnrollments).set({ status: 'stopped', stoppedReason: 'belum_diverifikasi' }).where(eq(sequenceEnrollments.id, e.id));
         continue;
       }
+      const optOut = await optOutState(contact.workspaceId, { contactId: contact.id });
+      if (optOut.transactional || (s.category === 'marketing' && optOut.marketing)) {
+        await db.update(sequenceEnrollments).set({ status: 'stopped', stoppedReason: optOut.transactional ? 'hard_dnc' : 'opted_out' }).where(eq(sequenceEnrollments.id, e.id));
+        continue;
+      }
       if (s.category === 'marketing' && contact.consentStatus !== 'opted_in') {
         await db.update(sequenceEnrollments).set({ status: 'stopped', stoppedReason: contact.consentStatus === 'opted_out' ? 'opted_out' : 'no_consent' }).where(eq(sequenceEnrollments.id, e.id));
         continue;
@@ -262,9 +271,12 @@ export async function applySpecialStatus(messageId: string, status: string, erro
 
 // ── Penjadwal ────────────────────────────────────────────────────────────────
 export function startCampaignScheduler() {
-  onOptOut(async (contactId) => {
-    await db.update(sequenceEnrollments).set({ status: 'stopped', stoppedReason: 'opted_out' }).where(and(eq(sequenceEnrollments.contactId, contactId), eq(sequenceEnrollments.status, 'active')));
-    await db.update(campaignRecipients).set({ status: 'skipped', skipReason: 'opted_out' }).where(and(eq(campaignRecipients.contactId, contactId), eq(campaignRecipients.status, 'pending')));
+  onOptOut(async (contactId, level) => {
+    // Berhenti promosi hanya membatalkan yang promosi; berhenti total membatalkan semuanya (ADR-0050)
+    const promo = level === 'marketing';
+    const why = promo ? 'opted_out' : 'hard_dnc';
+    await db.update(sequenceEnrollments).set({ status: 'stopped', stoppedReason: why }).where(and(eq(sequenceEnrollments.contactId, contactId), eq(sequenceEnrollments.status, 'active'), promo ? inArray(sequenceEnrollments.sequenceId, db.select({ id: sequences.id }).from(sequences).where(eq(sequences.category, 'marketing'))) : undefined));
+    await db.update(campaignRecipients).set({ status: 'skipped', skipReason: why }).where(and(eq(campaignRecipients.contactId, contactId), eq(campaignRecipients.status, 'pending'), promo ? inArray(campaignRecipients.campaignId, db.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.category, 'marketing'))) : undefined));
   });
   const tick = async () => {
     // Kampanye terjadwal yang sudah waktunya → berjalan

@@ -18,6 +18,7 @@ const targets: { table: string; key: string[]; cols: string[] }[] = [
   { table: 'webhooks', key: ['id'], cols: ['secret_enc'] },
   { table: 'calendar_connections', key: ['id'], cols: ['credentials_enc'] },
   { table: 'spam_feeds', key: ['id'], cols: ['secret_enc'] },
+  { table: 'api_keys', key: ['id'], cols: ['assertion_secret_enc'] },
   { table: 'notification_settings', key: ['workspace_id'], cols: ['vapid_private_key_enc'] },
 ];
 

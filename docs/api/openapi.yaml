@@ -15,6 +15,8 @@ tags:
     description: "Otomasi yang dijalankan manual"
   - name: Webhook
     description: "Langganan event keluar"
+  - name: Direktori
+    description: "User & inbox untuk pemetaan integrasi"
   - name: Channel
     description: "Nomor & kanal tersambung"
   - name: Percakapan
@@ -37,6 +39,733 @@ security:
   - bearerAuth: []
   - apiKeyHeader: []
 paths:
+  "/users":
+    get:
+      operationId: listUsers
+      tags:
+        - Direktori
+      summary: "Daftar user"
+      description: "Staf di workspace, untuk memetakan user sistem Anda ke user Omni CRM. Pakai `id` sebagai `sub` pada bukti user.\n\nScope: `directory:read` (Lihat daftar user & inbox (untuk pemetaan integrasi)). Kunci integrasi boleh tanpa bukti user."
+      x-required-scope: "directory:read"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Halaman, mulai dari 1"
+          schema:
+            default: 1
+            example: 1
+            type: integer
+            minimum: 1
+            maximum: 10000
+        - name: limit
+          in: query
+          required: false
+          description: "Jumlah data per halaman (maks. 100)"
+          schema:
+            default: 25
+            example: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: email
+          in: query
+          required: false
+          schema:
+            type: string
+            format: email
+            pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - "$ref": "#/components/parameters/UserAssertion"
+      responses:
+        "200":
+          description: Berhasil
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/X-Request-Id"
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              "$ref": "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                        name:
+                          type: string
+                          example: "Rina Wulandari"
+                        email:
+                          type: string
+                          example: "rina@contoh.co.id"
+                        role:
+                          type: string
+                          example: agent
+                          description: "admin | supervisor | agent"
+                        role_name:
+                          type: string
+                          example: "CS Penjualan"
+                        is_active:
+                          type: boolean
+                          example: true
+                      required:
+                        - id
+                        - name
+                        - email
+                        - role
+                        - role_name
+                        - is_active
+                      additionalProperties: false
+                  meta:
+                    type: object
+                    required:
+                      - request_id
+                    properties:
+                      request_id:
+                        type: string
+                      pagination:
+                        "$ref": "#/components/schemas/Pagination"
+              example:
+                data:
+                  - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                    name: "Rina Wulandari"
+                    email: "rina@contoh.co.id"
+                    role: agent
+                    role_name: "CS Penjualan"
+                    is_active: true
+                meta:
+                  request_id: req-8f2k
+                  pagination:
+                    page: 1
+                    limit: 25
+                    total: 1
+                    total_pages: 1
+                    has_more: false
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/inboxes":
+    get:
+      operationId: listInboxes
+      tags:
+        - Direktori
+      summary: "Daftar inbox"
+      description: "Nomor dan kanal sebagai inbox. Dengan bukti user, hanya inbox yang boleh diakses user itu; tanpa bukti user, semua inbox untuk pemetaan admin. `department_tag` selalu null karena Omni CRM belum menyimpan bagian per channel.\n\nScope: `directory:read` (Lihat daftar user & inbox (untuk pemetaan integrasi)). Kunci integrasi boleh tanpa bukti user."
+      x-required-scope: "directory:read"
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Halaman, mulai dari 1"
+          schema:
+            default: 1
+            example: 1
+            type: integer
+            minimum: 1
+            maximum: 10000
+        - name: limit
+          in: query
+          required: false
+          description: "Jumlah data per halaman (maks. 100)"
+          schema:
+            default: 25
+            example: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+        - "$ref": "#/components/parameters/UserAssertion"
+      responses:
+        "200":
+          description: Berhasil
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/X-Request-Id"
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              "$ref": "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/Inbox"
+                  meta:
+                    type: object
+                    required:
+                      - request_id
+                    properties:
+                      request_id:
+                        type: string
+                      pagination:
+                        "$ref": "#/components/schemas/Pagination"
+              example:
+                data:
+                  - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                    name: "WhatsApp Toko"
+                    phone_e164: "+628123456789"
+                    channel_type: wa_baileys
+                    department_tag: null
+                    is_active: true
+                    connected: true
+                meta:
+                  request_id: req-8f2k
+                  pagination:
+                    page: 1
+                    limit: 25
+                    total: 1
+                    total_pages: 1
+                    has_more: false
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/contacts/lookup":
+    post:
+      operationId: lookupContact
+      tags:
+        - Kontak
+      summary: "Cari kontak menurut nomor"
+      description: "Tidak memilih diam-diam: bila lebih dari satu kontak memakai nomor itu, `ambiguous` bernilai true dan `contact_id` null. Memakai POST agar nomor pelanggan tidak tercatat di URL.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya)."
+      x-required-scope: "contacts:read"
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone_e164:
+                  type: string
+                  pattern: "^\\+[1-9]\\d{7,14}$"
+                  example: "+6281234567890"
+              required:
+                - phone_e164
+              additionalProperties: false
+            example:
+              phone_e164: "+6281234567890"
+      responses:
+        "200":
+          description: Berhasil
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/X-Request-Id"
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              "$ref": "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      match_count:
+                        type: integer
+                        example: 2
+                      ambiguous:
+                        type: boolean
+                        example: true
+                      candidates:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                              example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                            name:
+                              anyOf:
+                                - type: string
+                                  example: "Budi Santoso"
+                                - type: "null"
+                            updated_at:
+                              type: string
+                              format: date-time
+                              example: "2026-12-23T03:32:10.000Z"
+                          required:
+                            - id
+                            - name
+                            - updated_at
+                          additionalProperties: false
+                        example:
+                          - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                            name: "Budi Santoso"
+                            updated_at: "2026-12-23T03:32:10.000Z"
+                          - id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                            name: "Pak Budi"
+                            updated_at: "2026-11-02T07:10:00.000Z"
+                      contact_id:
+                        format: uuid
+                        example: null
+                        description: "Terisi hanya bila tepat satu kontak yang cocok"
+                        type:
+                          - string
+                          - "null"
+                    required:
+                      - match_count
+                      - ambiguous
+                      - candidates
+                      - contact_id
+                    additionalProperties: false
+                  meta:
+                    type: object
+                    required:
+                      - request_id
+                    properties:
+                      request_id:
+                        type: string
+              example:
+                data:
+                  match_count: 2
+                  ambiguous: true
+                  candidates:
+                    - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                      name: "Budi Santoso"
+                      updated_at: "2026-12-23T03:32:10.000Z"
+                    - id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                      name: "Pak Budi"
+                      updated_at: "2026-11-02T07:10:00.000Z"
+                  contact_id: null
+                meta:
+                  request_id: req-8f2k
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/messages/preflight":
+    post:
+      operationId: preflightMessage
+      tags:
+        - Pesan
+      summary: "Periksa sebelum kirim"
+      description: "Menilai tujuan tanpa mengirim atau membuat data: hak akses inbox, kontak ganda, status berhenti (STOP; `POST /messages/otp` dikecualikan), jendela 24 jam (hanya channel berjendela seperti WhatsApp Cloud API), dan serah terima yang sedang ditangani staf. Aturan yang sama ditegakkan lagi saat `POST /messages`.\n\nScope: `messages:send` (Kirim pesan ke pelanggan)."
+      x-required-scope: "messages:send"
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversation_id:
+                  type: string
+                  format: uuid
+                  pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                channel_id:
+                  type: string
+                  format: uuid
+                  pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                phone_e164:
+                  type: string
+                  pattern: "^\\+[1-9]\\d{7,14}$"
+                  example: "+6281234567890"
+                email:
+                  type: string
+                  format: email
+                  pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                contact_id:
+                  type: string
+                  format: uuid
+                  pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                category:
+                  default: transactional
+                  type: string
+                  enum:
+                    - transactional
+                    - marketing
+                uses_template:
+                  default: false
+                  description: "true bila akan mengirim template resmi"
+                  type: boolean
+              additionalProperties: false
+            example:
+              channel_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+              phone_e164: "+6281234567890"
+              category: transactional
+      responses:
+        "200":
+          description: Berhasil
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/X-Request-Id"
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              "$ref": "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      can_send:
+                        type: boolean
+                        example: true
+                      blockers:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            code:
+                              type: string
+                              enum:
+                                - inbox_inactive
+                                - contact_ambiguous
+                                - hard_dnc
+                                - marketing_opt_out
+                                - marketing_not_opted_in
+                                - reply_window_closed
+                                - customer_must_start
+                                - human_handover_active
+                            message:
+                              type: string
+                          required:
+                            - code
+                            - message
+                          additionalProperties: false
+                        example: []
+                      inbox_id:
+                        type: string
+                        format: uuid
+                        example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                      contact_id:
+                        anyOf:
+                          - type: string
+                            format: uuid
+                            example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                          - type: "null"
+                      conversation_id:
+                        anyOf:
+                          - type: string
+                            format: uuid
+                            example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                          - type: "null"
+                      conversation_url:
+                        anyOf:
+                          - type: string
+                            example: "https://crm.contoh.co.id/inbox/…"
+                          - type: "null"
+                      contact_match:
+                        anyOf:
+                          - "$ref": "#/components/schemas/ContactMatch"
+                          - type: "null"
+                        example:
+                          match_count: 1
+                          ambiguous: false
+                          candidates:
+                            - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                              name: "Budi Santoso"
+                              updated_at: "2026-12-23T03:32:10.000Z"
+                      marketing_opt_out:
+                        type: boolean
+                        example: false
+                      transactional_opt_out:
+                        type: boolean
+                        example: false
+                        description: "hard DNC: semua pesan otomatis & ERP diblokir"
+                      reply_window:
+                        type: object
+                        properties:
+                          applies:
+                            type: boolean
+                            example: false
+                            description: "false = channel tanpa jendela, mis. WhatsApp lewat perangkat tertaut"
+                          open:
+                            type: boolean
+                            example: true
+                          closes_at:
+                            anyOf:
+                              - type: string
+                                format: date-time
+                                example: "2026-12-23T03:32:10.000Z"
+                              - type: "null"
+                            format: date-time
+                            example: null
+                        required:
+                          - applies
+                          - open
+                          - closes_at
+                        additionalProperties: false
+                      human_handover_active:
+                        type: boolean
+                        example: false
+                    required:
+                      - can_send
+                      - blockers
+                      - inbox_id
+                      - contact_id
+                      - conversation_id
+                      - conversation_url
+                      - contact_match
+                      - marketing_opt_out
+                      - transactional_opt_out
+                      - reply_window
+                      - human_handover_active
+                    additionalProperties: false
+                  meta:
+                    type: object
+                    required:
+                      - request_id
+                    properties:
+                      request_id:
+                        type: string
+              example:
+                data:
+                  can_send: true
+                  blockers: []
+                  inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  contact_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  conversation_url: "https://crm.contoh.co.id/inbox/…"
+                  contact_match:
+                    match_count: 1
+                    ambiguous: false
+                    candidates:
+                      - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                        name: "Budi Santoso"
+                        updated_at: "2026-12-23T03:32:10.000Z"
+                  marketing_opt_out: false
+                  transactional_opt_out: false
+                  reply_window:
+                    applies: false
+                    open: true
+                    closes_at: null
+                  human_handover_active: false
+                meta:
+                  request_id: req-8f2k
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/messages/status":
+    post:
+      operationId: reconcileMessageStatus
+      tags:
+        - Pesan
+      summary: "Rekonsiliasi status pesan"
+      description: "Status terakhir pesan yang dikirim lewat API key atau integrasi yang sama, tanpa isi chat. Isi salah satu cara: `message_ids` dan/atau `idempotency_keys`, atau `updated_since` (urut dari perubahan terlama; lanjutkan dengan `next_cursor`). Dengan bukti user, hanya inbox yang boleh diakses user itu.\n\nScope: `messages:send` (Kirim pesan ke pelanggan). Kunci integrasi boleh tanpa bukti user."
+      x-required-scope: "messages:send"
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message_ids:
+                  minItems: 1
+                  maxItems: 100
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                    pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                idempotency_keys:
+                  minItems: 1
+                  maxItems: 100
+                  type: array
+                  items:
+                    type: string
+                    pattern: "^[\\w.:-]{8,128}$"
+                updated_since:
+                  type: string
+                  format: date-time
+                  pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                cursor:
+                  type: string
+                  maxLength: 200
+                limit:
+                  default: 100
+                  type: integer
+                  minimum: 1
+                  maximum: 200
+              additionalProperties: false
+            example:
+              idempotency_keys:
+                - INV-2026-0042-kirim
+      responses:
+        "200":
+          description: Berhasil
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/X-Request-Id"
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              "$ref": "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          "$ref": "#/components/schemas/MessageStatus"
+                      not_found:
+                        type: object
+                        properties:
+                          message_ids:
+                            type: array
+                            items:
+                              type: string
+                            example: []
+                          idempotency_keys:
+                            type: array
+                            items:
+                              type: string
+                            example: []
+                        required:
+                          - message_ids
+                          - idempotency_keys
+                        additionalProperties: false
+                      next_cursor:
+                        example: null
+                        type:
+                          - string
+                          - "null"
+                    required:
+                      - items
+                      - not_found
+                      - next_cursor
+                    additionalProperties: false
+                  meta:
+                    type: object
+                    required:
+                      - request_id
+                    properties:
+                      request_id:
+                        type: string
+              example:
+                data:
+                  items:
+                    - message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                      idempotency_key: INV-2026-0042-kirim
+                      inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                      conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                      conversation_url: "https://crm.contoh.co.id/inbox/…"
+                      status: read
+                      awaiting_approval: false
+                      error_code: null
+                      sent_at: "2026-12-23T03:32:10.000Z"
+                      delivered_at: "2026-12-23T03:32:12.000Z"
+                      read_at: "2026-12-23T03:35:40.000Z"
+                      failed_at: null
+                      replied_at: null
+                      created_at: "2026-12-23T03:32:10.000Z"
+                      updated_at: "2026-12-23T03:35:40.000Z"
+                  not_found:
+                    message_ids: []
+                    idempotency_keys: []
+                  next_cursor: null
+                meta:
+                  request_id: req-8f2k
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/InternalError"
   "/channels":
     get:
       operationId: listChannels
@@ -83,6 +812,7 @@ paths:
               - web
               - tiktok
               - custom
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -167,6 +897,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -243,6 +974,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -331,10 +1063,11 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -617,6 +1350,7 @@ paths:
             type: string
             format: date-time
             pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -714,6 +1448,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -802,6 +1537,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -928,6 +1664,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -1040,6 +1777,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -1180,6 +1918,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -1271,6 +2010,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -1402,6 +2142,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -1479,6 +2220,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -1608,6 +2350,7 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -1709,6 +2452,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -1789,13 +2533,14 @@ paths:
       tags:
         - Pesan
       summary: "Kirim pesan"
-      description: "Teks, media, template, tombol, atau lokasi. Tujuan: `conversation_id`, atau `channel_id` + `phone_e164`. Pesan masuk antrean nomor pengirim dengan batas kecepatan yang sama seperti pengiriman dari aplikasi; pantau hasilnya lewat `GET /messages/{id}` atau webhook. Sertakan `Idempotency-Key` agar percobaan ulang tidak mengirim dua kali.\n\nScope: `messages:send` (Kirim pesan ke pelanggan)."
+      description: "Teks, media, template, tombol, atau lokasi. Tujuan: `conversation_id`, atau `channel_id` + `phone_e164`. Pesan masuk antrean nomor pengirim dengan batas kecepatan yang sama seperti pengiriman dari aplikasi; pantau hasilnya lewat `GET /messages/{id}` atau webhook. `Idempotency-Key` wajib: kunci yang sama mengembalikan pesan pertama, juga setelah 24 jam. Pelaku harus berhak membalas di inbox itu.\n\nScope: `messages:send` (Kirim pesan ke pelanggan)."
       x-required-scope: "messages:send"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
-          required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          required: true
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -1954,11 +2699,167 @@ paths:
                   enum:
                     - transactional
                     - marketing
+                allow_during_handover:
+                  default: false
+                  description: "Khusus kunci integrasi: tetap kirim walau staf sedang menangani serah terima"
+                  type: boolean
               additionalProperties: false
             example:
               channel_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
               phone_e164: "+6281234567890"
               text: "Halo Pak Budi, pesanan ORD-2026-0042 senilai Rp318.000 sudah kami kirim."
+      responses:
+        "201":
+          description: Berhasil
+          headers:
+            X-Request-Id:
+              "$ref": "#/components/headers/X-Request-Id"
+            X-RateLimit-Limit:
+              "$ref": "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              "$ref": "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              "$ref": "#/components/headers/X-RateLimit-Reset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    "$ref": "#/components/schemas/Message"
+                  meta:
+                    type: object
+                    required:
+                      - request_id
+                    properties:
+                      request_id:
+                        type: string
+              example:
+                data:
+                  id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  channel_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  external_message_id: "3EB0C431C26A1916E07A"
+                  direction: out
+                  sender_type: system
+                  sender_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  type: text
+                  text: "Halo Pak Budi, pesanan Anda sudah dikirim."
+                  attachments:
+                    - kind: image
+                      mime: image/jpeg
+                      name: foto.jpg
+                      size: 20480
+                      url: "https://crm.contoh.co.id/api/public-files/…"
+                  interactive:
+                    type: buttons
+                    options:
+                      - id: ya
+                        title: Ya
+                  location:
+                    latitude: -6.9175
+                    longitude: 107.6191
+                    name: "Gudang Bandung"
+                  status: sent
+                  awaiting_approval: false
+                  error: null
+                  reply_to_message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  created_at: "2026-12-23T03:32:10.000Z"
+                meta:
+                  request_id: req-8f2k
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/ValidationError"
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/messages/otp":
+    post:
+      operationId: sendOtp
+      tags:
+        - Pesan
+      summary: "Kirim kode OTP"
+      description: "Hanya untuk kode verifikasi yang **diminta pelanggan sendiri**. Ini satu-satunya pesan otomatis yang tetap terkirim setelah pelanggan membalas STOP, sehingga syaratnya ketat: WhatsApp Cloud API, template kategori AUTHENTICATION, kode 4–8 angka, dan batas jumlah per nomor per jam. Kalimatnya berasal dari template, bukan dari permintaan. Hak inbox dan `Idempotency-Key` tetap berlaku, dan setiap pemakaian tercatat di log audit.\n\nScope: `otp:send` (Kirim kode OTP lewat template resmi (tetap sampai walau pelanggan membalas STOP))."
+      x-required-scope: "otp:send"
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            example: pesanan-10021-konfirmasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel_id:
+                  type: string
+                  format: uuid
+                  pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  description: "Harus channel WhatsApp Cloud API"
+                phone_e164:
+                  type: string
+                  pattern: "^\\+[1-9]\\d{7,14}$"
+                  example: "+6281234567890"
+                contact_id:
+                  description: "Pakai bila nomornya dimiliki beberapa kontak"
+                  type: string
+                  format: uuid
+                  pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                code:
+                  type: string
+                  pattern: "^\\d{4,8}$"
+                  example: "482915"
+                  description: "Tidak disimpan di Omni CRM"
+                template:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                      pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    name:
+                      type: string
+                      maxLength: 200
+                    language:
+                      type: string
+                      maxLength: 20
+                  additionalProperties: false
+                  description: "Template kategori AUTHENTICATION yang sudah disetujui Meta"
+                allow_during_handover:
+                  default: false
+                  description: "Khusus kunci integrasi: tetap kirim walau staf sedang menangani serah terima"
+                  type: boolean
+              required:
+                - channel_id
+                - code
+                - template
+              additionalProperties: false
+            example:
+              channel_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+              phone_e164: "+6281234567890"
+              code: "482915"
+              template:
+                name: kode_verifikasi
+                language: id
       responses:
         "201":
           description: Berhasil
@@ -2064,6 +2965,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -2153,6 +3055,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -2233,6 +3136,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -2421,6 +3325,7 @@ paths:
           schema:
             type: string
             maxLength: 100
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -2490,7 +3395,8 @@ paths:
       summary: "Tambah pengetahuan"
       description: "Tersimpan sebagai draft. Isi `publish: true` agar langsung dipakai AI.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba)."
       x-required-scope: "ai:manage"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -2604,6 +3510,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -2711,6 +3618,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -2767,7 +3675,8 @@ paths:
       summary: "Bangun ulang indeks pengetahuan"
       description: "Berjalan di latar belakang. Kosongkan `document_ids` untuk semua dokumen terbit.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba). Batas khusus: 2 permintaan/menit."
       x-required-scope: "ai:manage"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -2848,7 +3757,8 @@ paths:
       summary: "Uji jawaban AI"
       description: "Satu-satunya endpoint yang memanggil model AI, dan memakai kuota sumber AI Anda. Tidak mengirim apa pun ke pelanggan. Pakai `simulation_id` untuk melanjutkan percakapan uji.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba). Batas khusus: 20 permintaan/menit."
       x-required-scope: "ai:manage"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -3030,6 +3940,7 @@ paths:
               - open
               - applied
               - dismissed
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -3166,7 +4077,8 @@ paths:
       summary: "Nilai balasan AI"
       description: "Menilai satu balasan AI. Menilai pesan yang sama lagi memperbarui penilaian sebelumnya.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba)."
       x-required-scope: "ai:manage"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -3401,6 +4313,7 @@ paths:
             type: string
             format: date-time
             pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -3538,9 +4451,10 @@ paths:
       tags:
         - Sistem
       summary: "Identitas API key"
-      description: "Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.\n\nScope: tidak ada; cukup API key yang aktif."
+      description: "Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.\n\nScope: tidak ada; cukup API key yang aktif. Kunci integrasi boleh tanpa bukti user."
       x-required-scope: null
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -3584,10 +4498,12 @@ paths:
                           anyOf:
                             - type: string
                               enum:
+                                - "directory:read"
                                 - "channels:read"
                                 - "channels:manage"
                                 - "messages:read"
                                 - "messages:send"
+                                - "otp:send"
                                 - "conversations:read"
                                 - "conversations:write"
                                 - "contacts:read"
@@ -3638,6 +4554,38 @@ paths:
                           - id
                           - name
                         additionalProperties: false
+                      mode:
+                        type: string
+                        enum:
+                          - creator
+                          - integration
+                        example: integration
+                        description: "integration = tiap permintaan wajib membawa bukti user bertanda tangan"
+                      client_id:
+                        type: string
+                        format: uuid
+                        example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                        description: "Dipakai sebagai `iss` pada bukti user"
+                      acting_user:
+                        anyOf:
+                          - type: object
+                            properties:
+                              id:
+                                type: string
+                                format: uuid
+                                example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                              name:
+                                type: string
+                                example: "Rina Wulandari"
+                              role:
+                                type: string
+                                example: agent
+                            required:
+                              - id
+                              - name
+                              - role
+                            additionalProperties: false
+                          - type: "null"
                     required:
                       - key_id
                       - name
@@ -3648,6 +4596,9 @@ paths:
                       - ip_allowlist
                       - expires_at
                       - created_by
+                      - mode
+                      - client_id
+                      - acting_user
                     additionalProperties: false
                   meta:
                     type: object
@@ -3671,6 +4622,12 @@ paths:
                   created_by:
                     id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                     name: "Admin Toko"
+                  mode: integration
+                  client_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                  acting_user:
+                    id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                    name: "Rina Wulandari"
+                    role: agent
                 meta:
                   request_id: req-8f2k
         "401":
@@ -3690,10 +4647,11 @@ paths:
       description: "Catat aktivitas dari situs atau aplikasi Anda. Masuk ke analitik funnel dan dikaitkan dengan kontak bila pengenalnya dikenal. Jangan kirim data pribadi di `properties`.\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual)."
       x-required-scope: "events:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -3858,6 +4816,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -3930,7 +4889,8 @@ paths:
       summary: "Buat tautan pelacakan"
       description: "Membuat tautan wa.me dengan kode sumber, sehingga prospek yang masuk tercatat asalnya.\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual)."
       x-required-scope: "events:write"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -4068,6 +5028,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 365
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -4194,6 +5155,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 365
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -4343,6 +5305,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 365
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -4459,6 +5422,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 365
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -4582,7 +5546,8 @@ paths:
       summary: "Daftar alur manual"
       description: "Aturan otomasi berpemicu manual yang bisa dijalankan lewat API.\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual)."
       x-required-scope: "events:write"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -4670,10 +5635,11 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -4828,6 +5794,7 @@ paths:
             type: string
             format: date-time
             pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -4964,6 +5931,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -5079,7 +6047,8 @@ paths:
       summary: "Daftarkan webhook"
       description: "URL harus HTTPS dan bukan alamat jaringan internal. Simpan `secret`: hanya ditampilkan sekali.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman)."
       x-required-scope: "webhooks:manage"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -5094,7 +6063,7 @@ paths:
                   example: "https://erp.contoh.co.id/webhook/omni"
                 events:
                   minItems: 1
-                  maxItems: 24
+                  maxItems: 31
                   type: array
                   items:
                     type: string
@@ -5103,12 +6072,19 @@ paths:
                       - message.sent
                       - message.status_updated
                       - message.failed
+                      - message_status.sent
+                      - message_status.delivered
+                      - message_status.read
+                      - message_status.failed
+                      - message_status.replied
                       - conversation.created
                       - conversation.assigned
                       - conversation.handover_to_human
+                      - conversation.handover_changed
                       - conversation.resolved
                       - contact.created
                       - contact.updated
+                      - contact.opt_out_changed
                       - contact.merged
                       - deal.created
                       - deal.stage_changed
@@ -5264,6 +6240,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -5278,7 +6255,7 @@ paths:
                   example: "https://erp.contoh.co.id/webhook/omni"
                 events:
                   minItems: 1
-                  maxItems: 24
+                  maxItems: 31
                   type: array
                   items:
                     type: string
@@ -5287,12 +6264,19 @@ paths:
                       - message.sent
                       - message.status_updated
                       - message.failed
+                      - message_status.sent
+                      - message_status.delivered
+                      - message_status.read
+                      - message_status.failed
+                      - message_status.replied
                       - conversation.created
                       - conversation.assigned
                       - conversation.handover_to_human
+                      - conversation.handover_changed
                       - conversation.resolved
                       - contact.created
                       - contact.updated
+                      - contact.opt_out_changed
                       - contact.merged
                       - deal.created
                       - deal.stage_changed
@@ -5438,6 +6422,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -5503,6 +6488,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -5576,6 +6562,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "202":
           description: Berhasil
@@ -5783,6 +6770,7 @@ paths:
           schema:
             type: string
             maxLength: 60
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -5963,6 +6951,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "202":
           description: Berhasil
@@ -6190,6 +7179,7 @@ paths:
             type: string
             format: date-time
             pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -6235,6 +7225,8 @@ paths:
                     is_vip: false
                     source: api
                     consent: opted_in
+                    marketing_opt_out: false
+                    transactional_opt_out: false
                     lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                     owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                     tags:
@@ -6248,6 +7240,7 @@ paths:
                       postal_code: "40135"
                     deep_link: "https://crm.contoh.co.id/contacts?id=…"
                     created_at: "2026-12-23T03:32:10.000Z"
+                    updated_at: "2026-12-23T03:32:10.000Z"
                 meta:
                   request_id: req-8f2k
                   pagination:
@@ -6274,10 +7267,11 @@ paths:
       description: "Isi minimal satu pengenal: `phone_e164`, `email`, atau `external_id`. Bila sudah ada, respons 409 menyertakan `contact_id`.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak)."
       x-required-scope: "contacts:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -6347,6 +7341,9 @@ paths:
                   enum:
                     - opted_in
                     - opted_out
+                transactional_opt_out:
+                  description: "true = berhenti total (semua pesan otomatis & ERP). `consent: opted_in` tidak membatalkannya; kirim false secara tegas"
+                  type: boolean
                 tags:
                   description: "Mengganti seluruh tag"
                   maxItems: 20
@@ -6454,6 +7451,8 @@ paths:
                   is_vip: false
                   source: api
                   consent: opted_in
+                  marketing_opt_out: false
+                  transactional_opt_out: false
                   lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   tags:
@@ -6467,6 +7466,7 @@ paths:
                     postal_code: "40135"
                   deep_link: "https://crm.contoh.co.id/contacts?id=…"
                   created_at: "2026-12-23T03:32:10.000Z"
+                  updated_at: "2026-12-23T03:32:10.000Z"
                 meta:
                   request_id: req-8f2k
         "400":
@@ -6489,13 +7489,14 @@ paths:
       tags:
         - Kontak
       summary: "Buat atau perbarui kontak"
-      description: "Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak)."
+      description: "Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui. Bila nomor/email dipakai lebih dari satu kontak: 409 `contact_ambiguous` beserta kandidatnya.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak)."
       x-required-scope: "contacts:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -6565,6 +7566,9 @@ paths:
                   enum:
                     - opted_in
                     - opted_out
+                transactional_opt_out:
+                  description: "true = berhenti total (semua pesan otomatis & ERP). `consent: opted_in` tidak membatalkannya; kirim false secara tegas"
+                  type: boolean
                 tags:
                   description: "Mengganti seluruh tag"
                   maxItems: 20
@@ -6683,6 +7687,8 @@ paths:
                     is_vip: false
                     source: api
                     consent: opted_in
+                    marketing_opt_out: false
+                    transactional_opt_out: false
                     lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                     owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                     tags:
@@ -6696,6 +7702,7 @@ paths:
                       postal_code: "40135"
                     deep_link: "https://crm.contoh.co.id/contacts?id=…"
                     created_at: "2026-12-23T03:32:10.000Z"
+                    updated_at: "2026-12-23T03:32:10.000Z"
                 meta:
                   request_id: req-8f2k
         "400":
@@ -6729,6 +7736,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -6770,6 +7778,8 @@ paths:
                   is_vip: false
                   source: api
                   consent: opted_in
+                  marketing_opt_out: false
+                  transactional_opt_out: false
                   lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   tags:
@@ -6783,6 +7793,7 @@ paths:
                     postal_code: "40135"
                   deep_link: "https://crm.contoh.co.id/contacts?id=…"
                   created_at: "2026-12-23T03:32:10.000Z"
+                  updated_at: "2026-12-23T03:32:10.000Z"
                 meta:
                   request_id: req-8f2k
         "401":
@@ -6813,6 +7824,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -6877,6 +7889,9 @@ paths:
                   enum:
                     - opted_in
                     - opted_out
+                transactional_opt_out:
+                  description: "true = berhenti total (semua pesan otomatis & ERP). `consent: opted_in` tidak membatalkannya; kirim false secara tegas"
+                  type: boolean
                 tags:
                   description: "Mengganti seluruh tag"
                   maxItems: 20
@@ -6980,6 +7995,8 @@ paths:
                   is_vip: false
                   source: api
                   consent: opted_in
+                  marketing_opt_out: false
+                  transactional_opt_out: false
                   lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   tags:
@@ -6993,6 +8010,7 @@ paths:
                     postal_code: "40135"
                   deep_link: "https://crm.contoh.co.id/contacts?id=…"
                   created_at: "2026-12-23T03:32:10.000Z"
+                  updated_at: "2026-12-23T03:32:10.000Z"
                 meta:
                   request_id: req-8f2k
         "400":
@@ -7027,6 +8045,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: false
         content:
@@ -7109,6 +8128,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7199,6 +8219,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7296,6 +8317,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -7426,7 +8448,8 @@ paths:
       summary: "Definisi field kustom"
       description: "Kunci dan jenis field yang boleh dipakai pada `custom_fields`.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya)."
       x-required-scope: "contacts:read"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7505,7 +8528,8 @@ paths:
       summary: "Daftar pipeline"
       description: "Semua pipeline beserta tahapnya.\n\nScope: `deals:read` (Lihat pipeline & deal)."
       x-required-scope: "deals:read"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7577,6 +8601,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7704,6 +8729,7 @@ paths:
             type: string
             format: date-time
             pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7779,10 +8805,11 @@ paths:
       description: "Buat deal untuk satu kontak pada tahap tertentu.\n\nScope: `deals:write` (Buat, ubah, dan pindahkan deal)."
       x-required-scope: "deals:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -7909,6 +8936,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -7984,6 +9012,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -8100,6 +9129,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -8251,6 +9281,7 @@ paths:
             minLength: 1
             maxLength: 128
             example: CUST-0091
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -8328,10 +9359,11 @@ paths:
       description: "Kaitkan dengan percakapan atau kontak bila ada. Tenggat dihitung dari aturan SLA workspace.\n\nScope: `tickets:write` (Buat, ubah, dan selesaikan tiket)."
       x-required-scope: "tickets:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -8473,6 +9505,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -8550,6 +9583,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -8674,6 +9708,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -8807,6 +9842,7 @@ paths:
             type: string
             format: date-time
             pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -8893,10 +9929,11 @@ paths:
       description: "Item bisa merujuk produk (`product_id`/`variant_id`, harga dari katalog) atau ditulis bebas (`name` + `price`).\n\nScope: `orders:write` (Buat pesanan & konfirmasi pembayaran)."
       x-required-scope: "orders:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -9122,6 +10159,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -9208,6 +10246,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -9346,6 +10385,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -9426,7 +10466,8 @@ paths:
       summary: "Cek ongkir"
       description: "Tarif dari asal pengiriman toko ke tujuan. Tujuan ditulis bebas (kelurahan/kecamatan/kota/kode pos) atau memakai `destination_id`.\n\nScope: `orders:read` (Lihat pesanan & cek ongkir). Batas khusus: 30 permintaan/menit."
       x-required-scope: "orders:read"
-      parameters: []
+      parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -9608,6 +10649,7 @@ paths:
           schema:
             type: string
             maxLength: 30
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -9711,6 +10753,7 @@ paths:
               - paused
               - completed
               - cancelled
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -9783,10 +10826,11 @@ paths:
       description: "Selalu dibuat sebagai draft; kirim lewat `/schedule`. Aturan persetujuan, jam tenang, jeda, dan batas harian sama dengan aplikasi.\n\nScope: `broadcasts:write` (Buat, jadwalkan, dan batalkan broadcast)."
       x-required-scope: "broadcasts:write"
       parameters:
+        - "$ref": "#/components/parameters/UserAssertion"
         - name: Idempotency-Key
           in: header
           required: false
-          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali."
+          description: "Kunci unik (8–128 karakter). Permintaan ulang dengan kunci sama dalam 24 jam mengembalikan hasil pertama tanpa memproses dua kali. Selalu wajib bagi kunci integrasi."
           schema:
             type: string
             minLength: 8
@@ -10085,6 +11129,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -10158,6 +11203,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -10289,6 +11335,7 @@ paths:
               - sent
               - failed
               - skipped
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -10434,6 +11481,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       requestBody:
         required: true
         content:
@@ -10527,6 +11575,7 @@ paths:
             format: uuid
             pattern: "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        - "$ref": "#/components/parameters/UserAssertion"
       responses:
         "200":
           description: Berhasil
@@ -10617,6 +11666,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: message.received
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -10691,6 +11741,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: message.sent
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -10765,6 +11816,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: message.status_updated
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -10839,6 +11891,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: message.failed
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -10882,6 +11935,291 @@ webhooks:
       responses:
         "200":
           description: Diterima
+  message_status.sent:
+    post:
+      operationId: webhook_message_status_sent
+      tags:
+        - Webhook
+      summary: "Pesan dari API diterima channel (tanpa isi chat)"
+      description: "Dikirim ke URL Anda saat: pesan dari api diterima channel (tanpa isi chat). Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: message_status.sent
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                idempotency_key: INV-2026-0042-kirim
+                inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_url: "https://crm.contoh.co.id/inbox/…"
+                status: sent
+                awaiting_approval: false
+                error_code: null
+                sent_at: "2026-12-23T03:32:10.000Z"
+                delivered_at: null
+                read_at: null
+                failed_at: null
+                replied_at: null
+                created_at: "2026-12-23T03:32:10.000Z"
+                updated_at: "2026-12-23T03:35:40.000Z"
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_external_id: CUST-0091
+                reply_summary: null
+      responses:
+        "200":
+          description: Diterima
+  message_status.delivered:
+    post:
+      operationId: webhook_message_status_delivered
+      tags:
+        - Webhook
+      summary: "Pesan dari API sampai di perangkat pelanggan (tanpa isi chat)"
+      description: "Dikirim ke URL Anda saat: pesan dari api sampai di perangkat pelanggan (tanpa isi chat). Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: message_status.delivered
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                idempotency_key: INV-2026-0042-kirim
+                inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_url: "https://crm.contoh.co.id/inbox/…"
+                status: delivered
+                awaiting_approval: false
+                error_code: null
+                sent_at: "2026-12-23T03:32:10.000Z"
+                delivered_at: "2026-12-23T03:32:12.000Z"
+                read_at: null
+                failed_at: null
+                replied_at: null
+                created_at: "2026-12-23T03:32:10.000Z"
+                updated_at: "2026-12-23T03:35:40.000Z"
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_external_id: CUST-0091
+                reply_summary: null
+      responses:
+        "200":
+          description: Diterima
+  message_status.read:
+    post:
+      operationId: webhook_message_status_read
+      tags:
+        - Webhook
+      summary: "Pesan dari API dibaca pelanggan (tanpa isi chat)"
+      description: "Dikirim ke URL Anda saat: pesan dari api dibaca pelanggan (tanpa isi chat). Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: message_status.read
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                idempotency_key: INV-2026-0042-kirim
+                inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_url: "https://crm.contoh.co.id/inbox/…"
+                status: read
+                awaiting_approval: false
+                error_code: null
+                sent_at: "2026-12-23T03:32:10.000Z"
+                delivered_at: "2026-12-23T03:32:12.000Z"
+                read_at: "2026-12-23T03:35:40.000Z"
+                failed_at: null
+                replied_at: null
+                created_at: "2026-12-23T03:32:10.000Z"
+                updated_at: "2026-12-23T03:35:40.000Z"
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_external_id: CUST-0091
+                reply_summary: null
+      responses:
+        "200":
+          description: Diterima
+  message_status.failed:
+    post:
+      operationId: webhook_message_status_failed
+      tags:
+        - Webhook
+      summary: "Pesan dari API gagal dikirim (tanpa isi chat)"
+      description: "Dikirim ke URL Anda saat: pesan dari api gagal dikirim (tanpa isi chat). Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: message_status.failed
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                idempotency_key: INV-2026-0042-kirim
+                inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_url: "https://crm.contoh.co.id/inbox/…"
+                status: failed
+                awaiting_approval: false
+                error_code: recipient_not_found
+                sent_at: null
+                delivered_at: null
+                read_at: null
+                failed_at: "2026-12-23T03:32:11.000Z"
+                replied_at: null
+                created_at: "2026-12-23T03:32:10.000Z"
+                updated_at: "2026-12-23T03:35:40.000Z"
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_external_id: CUST-0091
+                reply_summary: null
+      responses:
+        "200":
+          description: Diterima
+  message_status.replied:
+    post:
+      operationId: webhook_message_status_replied
+      tags:
+        - Webhook
+      summary: "Pelanggan pertama kali membalas pesan dari API (tanpa isi chat)"
+      description: "Dikirim ke URL Anda saat: pelanggan pertama kali membalas pesan dari api (tanpa isi chat). Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: message_status.replied
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                message_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                idempotency_key: INV-2026-0042-kirim
+                inbox_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+                conversation_url: "https://crm.contoh.co.id/inbox/…"
+                status: read
+                awaiting_approval: false
+                error_code: null
+                sent_at: "2026-12-23T03:32:10.000Z"
+                delivered_at: "2026-12-23T03:32:12.000Z"
+                read_at: "2026-12-23T03:35:40.000Z"
+                failed_at: null
+                replied_at: "2026-12-23T03:36:02.000Z"
+                created_at: "2026-12-23T03:32:10.000Z"
+                updated_at: "2026-12-23T03:35:40.000Z"
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_external_id: CUST-0091
+                reply_summary: "Pelanggan membalas dengan teks."
+      responses:
+        "200":
+          description: Diterima
   conversation.created:
     post:
       operationId: webhook_conversation_created
@@ -10913,6 +12251,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: conversation.created
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -10979,6 +12318,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: conversation.assigned
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11047,6 +12387,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: conversation.handover_to_human
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11103,6 +12444,56 @@ webhooks:
       responses:
         "200":
           description: Diterima
+  conversation.handover_changed:
+    post:
+      operationId: webhook_conversation_handover_changed
+      tags:
+        - Webhook
+      summary: "Serah terima ke staf dimulai atau selesai (tanpa isi chat)"
+      description: "Dikirim ke URL Anda saat: serah terima ke staf dimulai atau selesai (tanpa isi chat). Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: conversation.handover_changed
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                handover_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                conversation_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                conversation_url: "https://crm.contoh.co.id/inbox/7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                inbox_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                reason_code: user_requested_human
+                assigned_user_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                assigned_team_id: null
+                started_at: "2026-12-23T03:32:10.000Z"
+                ended_at: null
+                active: true
+      responses:
+        "200":
+          description: Diterima
   conversation.resolved:
     post:
       operationId: webhook_conversation_resolved
@@ -11134,6 +12525,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: conversation.resolved
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11200,6 +12592,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: contact.created
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11215,6 +12608,8 @@ webhooks:
                   is_vip: false
                   source: api
                   consent: opted_in
+                  marketing_opt_out: false
+                  transactional_opt_out: false
                   lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   tags:
@@ -11228,6 +12623,7 @@ webhooks:
                     postal_code: "40135"
                   deep_link: "https://crm.contoh.co.id/contacts?id=…"
                   created_at: "2026-12-23T03:32:10.000Z"
+                  updated_at: "2026-12-23T03:32:10.000Z"
       responses:
         "200":
           description: Diterima
@@ -11262,6 +12658,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: contact.updated
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11277,6 +12674,8 @@ webhooks:
                   is_vip: false
                   source: api
                   consent: opted_in
+                  marketing_opt_out: false
+                  transactional_opt_out: false
                   lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   tags:
@@ -11290,6 +12689,53 @@ webhooks:
                     postal_code: "40135"
                   deep_link: "https://crm.contoh.co.id/contacts?id=…"
                   created_at: "2026-12-23T03:32:10.000Z"
+                  updated_at: "2026-12-23T03:32:10.000Z"
+      responses:
+        "200":
+          description: Diterima
+  contact.opt_out_changed:
+    post:
+      operationId: webhook_contact_opt_out_changed
+      tags:
+        - Webhook
+      summary: "Tingkat berhenti pelanggan berubah: promosi saja, semua pesan otomatis, atau aktif lagi"
+      description: "Dikirim ke URL Anda saat: tingkat berhenti pelanggan berubah: promosi saja, semua pesan otomatis, atau aktif lagi. Balas 2xx dalam 10 detik."
+      parameters:
+        - name: X-OmniCRM-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-OmniCRM-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/WebhookEnvelope"
+            example:
+              id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
+              event: contact.opt_out_changed
+              timestamp: "2026-12-23T03:32:10.000Z"
+              workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
+              data:
+                contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+                contact_external_id: CUST-0091
+                phone_e164: "+6281234567890"
+                marketing_opt_out: true
+                transactional_opt_out: true
+                previous_level: none
+                level: all
       responses:
         "200":
           description: Diterima
@@ -11324,6 +12770,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: contact.merged
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11339,6 +12786,8 @@ webhooks:
                   is_vip: false
                   source: api
                   consent: opted_in
+                  marketing_opt_out: false
+                  transactional_opt_out: false
                   lead_status_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   owner_id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
                   tags:
@@ -11352,6 +12801,7 @@ webhooks:
                     postal_code: "40135"
                   deep_link: "https://crm.contoh.co.id/contacts?id=…"
                   created_at: "2026-12-23T03:32:10.000Z"
+                  updated_at: "2026-12-23T03:32:10.000Z"
                 merged_contact_id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
       responses:
         "200":
@@ -11387,6 +12837,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: deal.created
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11440,6 +12891,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: deal.stage_changed
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11493,6 +12945,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: deal.won
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11546,6 +12999,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: deal.lost
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11599,6 +13053,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: ticket.created
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11654,6 +13109,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: ticket.updated
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11709,6 +13165,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: ticket.resolved
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11764,6 +13221,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: order.created
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11828,6 +13286,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: order.paid
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11892,6 +13351,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: order.cancelled
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -11956,6 +13416,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: broadcast.completed
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -12006,6 +13467,7 @@ webhooks:
               "$ref": "#/components/schemas/WebhookEnvelope"
             example:
               id: evt_4f1c9e2ab0d14c7f8a6e
+              event_id: evt_4f1c9e2ab0d14c7f8a6e
               event: ai.out_of_kb
               timestamp: "2026-12-23T03:32:10.000Z"
               workspace_id: "3c9d1a77-0b52-4d0f-9b1e-6a2f7c8d9e10"
@@ -12073,6 +13535,14 @@ components:
       in: header
       name: X-API-Key
       description: "Alternatif bila header Authorization tidak bisa dipakai"
+  parameters:
+    UserAssertion:
+      name: X-Omni-User-Assertion
+      in: header
+      required: false
+      description: "Khusus kunci integrasi: JWT HS256 (maks. 5 menit) yang membuktikan user bertindak. Wajib untuk semua endpoint kecuali yang bertuliskan \"boleh tanpa bukti user\". Lihat docs/clickerp_integration_contract.md."
+      schema:
+        type: string
   headers:
     X-Request-Id:
       description: "ID permintaan untuk pelacakan"
@@ -12215,6 +13685,199 @@ components:
               message: "Terjadi kesalahan server"
             request_id: req-8f2k
   schemas:
+    MessageStatus:
+      type: object
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        idempotency_key:
+          anyOf:
+            - type: string
+              example: INV-2026-0042-kirim
+            - type: "null"
+        inbox_id:
+          type: string
+          format: uuid
+          example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        conversation_id:
+          type: string
+          format: uuid
+          example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        conversation_url:
+          type: string
+          example: "https://crm.contoh.co.id/inbox/…"
+        status:
+          type: string
+          enum:
+            - pending
+            - sent
+            - delivered
+            - read
+            - failed
+          example: read
+        awaiting_approval:
+          type: boolean
+          example: false
+        error_code:
+          example: null
+          type:
+            - string
+            - "null"
+        sent_at:
+          anyOf:
+            - type: string
+              format: date-time
+              example: "2026-12-23T03:32:10.000Z"
+            - type: "null"
+        delivered_at:
+          anyOf:
+            - type: string
+              format: date-time
+              example: "2026-12-23T03:32:12.000Z"
+            - type: "null"
+        read_at:
+          anyOf:
+            - type: string
+              format: date-time
+              example: "2026-12-23T03:35:40.000Z"
+            - type: "null"
+        failed_at:
+          anyOf:
+            - type: string
+              format: date-time
+              example: "2026-12-23T03:32:10.000Z"
+            - type: "null"
+          format: date-time
+          example: null
+        replied_at:
+          anyOf:
+            - type: string
+              format: date-time
+              example: "2026-12-23T03:32:10.000Z"
+            - type: "null"
+          format: date-time
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-23T03:32:10.000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-12-23T03:35:40.000Z"
+      required:
+        - message_id
+        - idempotency_key
+        - inbox_id
+        - conversation_id
+        - conversation_url
+        - status
+        - awaiting_approval
+        - error_code
+        - sent_at
+        - delivered_at
+        - read_at
+        - failed_at
+        - replied_at
+        - created_at
+        - updated_at
+      additionalProperties: false
+    Inbox:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+        name:
+          type: string
+          example: "WhatsApp Toko"
+        phone_e164:
+          anyOf:
+            - type: string
+              example: "+628123456789"
+            - type: "null"
+        channel_type:
+          type: string
+          enum:
+            - wa_baileys
+            - wa_cloud
+            - telegram
+            - messenger
+            - instagram
+            - email
+            - simulator
+            - web
+            - tiktok
+            - custom
+          example: wa_baileys
+        department_tag:
+          example: null
+          description: "Selalu null; disediakan untuk masa depan"
+          type:
+            - string
+            - "null"
+        is_active:
+          type: boolean
+          example: true
+        connected:
+          type: boolean
+          example: true
+      required:
+        - id
+        - name
+        - phone_e164
+        - channel_type
+        - department_tag
+        - is_active
+        - connected
+      additionalProperties: false
+    ContactMatch:
+      type: object
+      properties:
+        match_count:
+          type: integer
+          example: 2
+        ambiguous:
+          type: boolean
+          example: true
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+                example: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+              name:
+                anyOf:
+                  - type: string
+                    example: "Budi Santoso"
+                  - type: "null"
+              updated_at:
+                type: string
+                format: date-time
+                example: "2026-12-23T03:32:10.000Z"
+            required:
+              - id
+              - name
+              - updated_at
+            additionalProperties: false
+          example:
+            - id: "0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10"
+              name: "Budi Santoso"
+              updated_at: "2026-12-23T03:32:10.000Z"
+            - id: "7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33"
+              name: "Pak Budi"
+              updated_at: "2026-11-02T07:10:00.000Z"
+      required:
+        - match_count
+        - ambiguous
+        - candidates
+      additionalProperties: false
     Channel:
       type: object
       properties:
@@ -12353,6 +14016,13 @@ components:
             - opted_in
             - opted_out
           example: opted_in
+        marketing_opt_out:
+          type: boolean
+          example: false
+        transactional_opt_out:
+          type: boolean
+          example: false
+          description: "hard DNC: semua pesan otomatis & ERP diblokir"
         lead_status_id:
           anyOf:
             - type: string
@@ -12411,6 +14081,10 @@ components:
           type: string
           format: date-time
           example: "2026-12-23T03:32:10.000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-12-23T03:32:10.000Z"
       required:
         - id
         - external_id
@@ -12422,6 +14096,8 @@ components:
         - is_vip
         - source
         - consent
+        - marketing_opt_out
+        - transactional_opt_out
         - lead_status_id
         - owner_id
         - tags
@@ -12429,6 +14105,7 @@ components:
         - address
         - deep_link
         - created_at
+        - updated_at
       additionalProperties: false
     Conversation:
       type: object
@@ -13659,11 +15336,18 @@ components:
               type: string
               enum:
                 - bad_request
+                - idempotency_key_required
                 - unauthorized
+                - user_assertion_required
+                - invalid_user_assertion
                 - forbidden
                 - insufficient_scope
+                - inbox_access_denied
+                - acting_user_inactive
                 - not_found
                 - conflict
+                - contact_ambiguous
+                - send_blocked
                 - idempotency_conflict
                 - validation_error
                 - rate_limited
@@ -13704,6 +15388,9 @@ components:
         id:
           type: string
           description: "Sama pada setiap percobaan & kirim ulang: pakai untuk membuang duplikat"
+        event_id:
+          type: string
+          description: "Sama dengan `id`"
         event:
           type: string
         timestamp:

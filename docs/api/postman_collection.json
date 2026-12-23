@@ -54,7 +54,7 @@
           "name": "Identitas API key",
           "request": {
             "method": "GET",
-            "description": "Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.\n\nScope: tidak ada; cukup API key yang aktif.",
+            "description": "Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.\n\nScope: tidak ada; cukup API key yang aktif. Kunci integrasi boleh tanpa bukti user.",
             "header": [],
             "url": {
               "raw": "{{base_url}}/me",
@@ -667,6 +667,88 @@
       ]
     },
     {
+      "name": "Direktori",
+      "description": "User & inbox untuk pemetaan integrasi",
+      "item": [
+        {
+          "name": "Daftar user",
+          "request": {
+            "method": "GET",
+            "description": "Staf di workspace, untuk memetakan user sistem Anda ke user Omni CRM. Pakai `id` sebagai `sub` pada bukti user.\n\nScope: `directory:read` (Lihat daftar user & inbox (untuk pemetaan integrasi)). Kunci integrasi boleh tanpa bukti user.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/users",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "email",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Daftar inbox",
+          "request": {
+            "method": "GET",
+            "description": "Nomor dan kanal sebagai inbox. Dengan bukti user, hanya inbox yang boleh diakses user itu; tanpa bukti user, semua inbox untuk pemetaan admin. `department_tag` selalu null karena Omni CRM belum menyimpan bagian per channel.\n\nScope: `directory:read` (Lihat daftar user & inbox (untuk pemetaan integrasi)). Kunci integrasi boleh tanpa bukti user.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/inboxes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inboxes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Channel",
       "description": "Nomor & kanal tersambung",
       "item": [
@@ -1182,6 +1264,72 @@
       "description": "Riwayat & pengiriman pesan",
       "item": [
         {
+          "name": "Periksa sebelum kirim",
+          "request": {
+            "method": "POST",
+            "description": "Menilai tujuan tanpa mengirim atau membuat data: hak akses inbox, kontak ganda, status berhenti (STOP; `POST /messages/otp` dikecualikan), jendela 24 jam (hanya channel berjendela seperti WhatsApp Cloud API), dan serah terima yang sedang ditangani staf. Aturan yang sama ditegakkan lagi saat `POST /messages`.\n\nScope: `messages:send` (Kirim pesan ke pelanggan).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/messages/preflight",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages",
+                "preflight"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"phone_e164\": \"+6281234567890\",\n  \"category\": \"transactional\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rekonsiliasi status pesan",
+          "request": {
+            "method": "POST",
+            "description": "Status terakhir pesan yang dikirim lewat API key atau integrasi yang sama, tanpa isi chat. Isi salah satu cara: `message_ids` dan/atau `idempotency_keys`, atau `updated_since` (urut dari perubahan terlama; lanjutkan dengan `next_cursor`). Dengan bukti user, hanya inbox yang boleh diakses user itu.\n\nScope: `messages:send` (Kirim pesan ke pelanggan). Kunci integrasi boleh tanpa bukti user.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/messages/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages",
+                "status"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotency_keys\": [\n    \"INV-2026-0042-kirim\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Riwayat pesan",
           "request": {
             "method": "GET",
@@ -1266,7 +1414,7 @@
           "name": "Kirim pesan",
           "request": {
             "method": "POST",
-            "description": "Teks, media, template, tombol, atau lokasi. Tujuan: `conversation_id`, atau `channel_id` + `phone_e164`. Pesan masuk antrean nomor pengirim dengan batas kecepatan yang sama seperti pengiriman dari aplikasi; pantau hasilnya lewat `GET /messages/{id}` atau webhook. Sertakan `Idempotency-Key` agar percobaan ulang tidak mengirim dua kali.\n\nScope: `messages:send` (Kirim pesan ke pelanggan).",
+            "description": "Teks, media, template, tombol, atau lokasi. Tujuan: `conversation_id`, atau `channel_id` + `phone_e164`. Pesan masuk antrean nomor pengirim dengan batas kecepatan yang sama seperti pengiriman dari aplikasi; pantau hasilnya lewat `GET /messages/{id}` atau webhook. `Idempotency-Key` wajib: kunci yang sama mengembalikan pesan pertama, juga setelah 24 jam. Pelaku harus berhak membalas di inbox itu.\n\nScope: `messages:send` (Kirim pesan ke pelanggan).",
             "header": [
               {
                 "key": "Content-Type",
@@ -1297,6 +1445,43 @@
               }
             }
           }
+        },
+        {
+          "name": "Kirim kode OTP",
+          "request": {
+            "method": "POST",
+            "description": "Hanya untuk kode verifikasi yang **diminta pelanggan sendiri**. Ini satu-satunya pesan otomatis yang tetap terkirim setelah pelanggan membalas STOP, sehingga syaratnya ketat: WhatsApp Cloud API, template kategori AUTHENTICATION, kode 4–8 angka, dan batas jumlah per nomor per jam. Kalimatnya berasal dari template, bukan dari permintaan. Hak inbox dan `Idempotency-Key` tetap berlaku, dan setiap pemakaian tercatat di log audit.\n\nScope: `otp:send` (Kirim kode OTP lewat template resmi (tetap sampai walau pelanggan membalas STOP)).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/messages/otp",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages",
+                "otp"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"phone_e164\": \"+6281234567890\",\n  \"code\": \"482915\",\n  \"template\": {\n    \"name\": \"kode_verifikasi\",\n    \"language\": \"id\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -1304,6 +1489,39 @@
       "name": "Kontak",
       "description": "Data pelanggan",
       "item": [
+        {
+          "name": "Cari kontak menurut nomor",
+          "request": {
+            "method": "POST",
+            "description": "Tidak memilih diam-diam: bila lebih dari satu kontak memakai nomor itu, `ambiguous` bernilai true dan `contact_id` null. Memakai POST agar nomor pelanggan tidak tercatat di URL.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/contacts/lookup",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                "lookup"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_e164\": \"+6281234567890\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
         {
           "name": "Daftar kontak",
           "request": {
@@ -1412,7 +1630,7 @@
           "name": "Buat atau perbarui kontak",
           "request": {
             "method": "POST",
-            "description": "Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
+            "description": "Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui. Bila nomor/email dipakai lebih dari satu kontak: 409 `contact_ambiguous` beserta kandidatnya.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
             "header": [
               {
                 "key": "Content-Type",

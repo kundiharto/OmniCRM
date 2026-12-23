@@ -1,5 +1,5 @@
 import { Queue, Worker } from 'bullmq';
-import { and, asc, count, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { decideAutopilot, searchProducts, type AutopilotAction } from '@omni/ai';
 import {
   automationRules,
@@ -96,10 +96,10 @@ async function say(conv: Conv, text: string, actor: 'system' | 'ai' = 'system', 
   if (!channel) return;
   if (interactive && !CHANNEL_CAPABILITIES[channel.type].interactiveButtons) {
     // ADR-0016: engine tanpa tombol → teks bernomor
-    await sendMessage({ type: actor }, conv, { body: renderNumberedOptions(interactive) });
+    await sendMessage({ type: actor }, conv, { body: renderNumberedOptions(interactive) }, { reply: true });
     return;
   }
-  await sendMessage({ type: actor }, conv, { body: interactive ? interactive.body : text, interactive });
+  await sendMessage({ type: actor }, conv, { body: interactive ? interactive.body : text, interactive }, { reply: true });
 }
 
 async function note(conv: Conv, text: string) {
@@ -126,28 +126,47 @@ async function addTag(workspaceId: string, contactId: string, name: string) {
 }
 
 // ── STOP / MULAI (ADR-0015 §3) ───────────────────────────────────────────────
-const STOP_WORDS = ['stop', 'berhenti', 'unsubscribe', 'stop promo', 'unsub'];
+/** Berhenti total: semua pesan otomatis & ERP (ADR-0050) */
+const STOP_WORDS = ['stop', 'berhenti', 'unsubscribe', 'unsub', 'stop semua', 'berhenti semua'];
+/** Berhenti dari promosi saja */
+const STOP_PROMO_WORDS = ['stop promo', 'stop promosi', 'berhenti promo', 'berhenti promosi'];
+/** Balasan harus sesuai level yang benar-benar diterapkan dan menjelaskan cara memilih level lain */
+export const STOP_REPLY = {
+  all: 'Baik, semua pesan otomatis dari kami dihentikan, termasuk promosi serta pemberitahuan pesanan dan tagihan. Kode verifikasi yang Anda minta sendiri tetap dapat kami kirim, dan kami tetap membalas bila Anda mengirim chat.\n\nHanya ingin berhenti dari promosi? Balas STOP PROMO.\nIngin menerima semuanya lagi? Balas MULAI.',
+  marketing: 'Baik, Anda tidak akan menerima pesan promosi lagi. Pemberitahuan pesanan dan tagihan masih dapat kami kirim.\n\nIngin berhenti dari semua pesan otomatis? Balas STOP.\nIngin menerima promosi lagi? Balas MULAI.',
+} as const;
 const START_WORDS = ['mulai', 'start', 'subscribe'];
 
 /** Hook yang dipanggil saat kontak berhenti berlangganan — Fase 7 mendaftarkan pembatalan kampanye/sequence. */
-const optOutHooks: ((contactId: string) => Promise<void>)[] = [];
-export function onOptOut(fn: (contactId: string) => Promise<void>) {
+type OptOutHook = (contactId: string, level: 'marketing' | 'all') => Promise<void>;
+const optOutHooks: OptOutHook[] = [];
+export function onOptOut(fn: OptOutHook) {
   optOutHooks.push(fn);
 }
 
+/** Kontak ini beserta kontak ganda bernomor sama: permintaan pelanggan berlaku untuk semuanya. */
+async function samePerson(conv: Conv) {
+  const rows = await db.execute<{ id: string }>(sql`
+    select c.id from contacts c join contacts me on me.id = ${conv.contactId}
+    where c.workspace_id = me.workspace_id and c.merged_into_id is null and not c.is_group and (c.id = me.id or c.phone = me.phone)`);
+  return rows.map((r) => r.id);
+}
+
 async function handleStop(conv: Conv, msg: Inbound): Promise<boolean> {
-  const t = msg.text.trim().toLowerCase();
-  if (STOP_WORDS.includes(t)) {
+  const t = msg.text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!]+$/, '');
+  const level = STOP_WORDS.includes(t) ? 'all' as const : STOP_PROMO_WORDS.includes(t) ? 'marketing' as const : null;
+  if (level) {
     const now = new Date();
-    await db.update(contacts).set({ consentStatus: 'opted_out', optedOutAt: now }).where(eq(contacts.id, conv.contactId));
+    const ids = await samePerson(conv);
+    await db.update(contacts).set({ consentStatus: 'opted_out', consentSource: 'keyword', optedOutAt: now, transactionalOptOut: level === 'all' }).where(inArray(contacts.id, ids));
     await db.update(contactIdentities).set({ consentStatus: 'opted_out', optedOutAt: now }).where(eq(contactIdentities.id, conv.identityId));
     await db.update(flowSessions).set({ status: 'cancelled' }).where(and(eq(flowSessions.conversationId, conv.id), eq(flowSessions.status, 'active')));
-    for (const h of optOutHooks) await h(conv.contactId).catch((err) => log.error({ err }, 'hook opt-out gagal'));
-    await say(conv, 'Anda telah berhenti menerima pesan promosi dari kami. Balas MULAI kapan saja untuk berlangganan kembali.');
+    for (const id of ids) for (const h of optOutHooks) await h(id, level).catch((err) => log.error({ err }, 'hook opt-out gagal'));
+    await say(conv, STOP_REPLY[level]);
     return true;
   }
   if (START_WORDS.includes(t)) {
-    await db.update(contacts).set({ consentStatus: 'opted_in', consentSource: 'keyword', consentAt: new Date(), optedOutAt: null }).where(eq(contacts.id, conv.contactId));
+    await db.update(contacts).set({ consentStatus: 'opted_in', consentSource: 'keyword', consentAt: new Date(), optedOutAt: null, transactionalOptOut: false }).where(inArray(contacts.id, await samePerson(conv)));
     await db.update(contactIdentities).set({ consentStatus: 'opted_in', optedOutAt: null }).where(eq(contactIdentities.id, conv.identityId));
     await say(conv, await settings.get<string>(conv.workspaceId, 'msg.optInThanks'));
     return true;
@@ -597,7 +616,7 @@ export async function handleInbound(conversationId: string, messageId: string) {
       if (r.onlyUnassigned && conv.assigneeId) continue;
       const cd = `kw:cd:${r.id}:${conv.id}`;
       if (r.cooldownMinutes > 0 && !(await redis.set(cd, '1', 'EX', r.cooldownMinutes * 60, 'NX'))) continue;
-      await sendMessage({ type: 'system' }, conv, { body: r.replyText, attachments: r.replyAttachments });
+      await sendMessage({ type: 'system' }, conv, { body: r.replyText, attachments: r.replyAttachments }, { reply: true });
       await db.update(automationRules).set({ hits: sql`${automationRules.hits} + 1` }).where(eq(automationRules.id, r.id));
       return void (await finish('keyword', 'replied', { ruleId: r.id }));
     }
