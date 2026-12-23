@@ -27,6 +27,7 @@ import { aiFeedbackRoutes } from './routes/ai-feedback.ts';
 import { growthRoutes } from './routes/growth.ts';
 import { adsRoutes } from './routes/ads.ts';
 import { aiToolRoutes } from './routes/ai-tools.ts';
+import { erpPanelRoutes } from './routes/erp-panel.ts';
 import { commerceHookRoutes, commerceRoutes, pollPendingPayments } from './routes/commerce.ts';
 import { livechatAdminRoutes, livechatRoutes } from './routes/livechat.ts';
 import { ticketRoutes } from './routes/tickets.ts';
@@ -149,6 +150,7 @@ await app.register(
     await api.register(growthRoutes);
     await api.register(ticketRoutes);
     await api.register(commerceRoutes);
+    await api.register(erpPanelRoutes);
     await api.register(adsRoutes);
     await api.register(aiToolRoutes);
     await api.register(livechatAdminRoutes);

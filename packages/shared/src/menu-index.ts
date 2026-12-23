@@ -136,6 +136,7 @@ export const MENU_PAGES: SearchEntry[] = [
   P({ to: '/settings/health', title: 'Kesehatan izin', path: SET, description: 'Pemeriksaan otomatis kelengkapan izin, rute, dan integrasi setiap fitur.', keywords: 'health, diagnosa, pemeriksaan sistem, cek izin, status sistem', perm: 'system.health' }),
   P({ to: '/settings/commerce', title: 'Ongkir & QRIS', path: SET, description: 'Kredensial dan pengaturan ongkos kirim (RajaOngkir) serta pembayaran QRIS untuk pesanan.', keywords: 'ongkir, pengiriman, kurir, shipping, rajaongkir, qris, pembayaran, bayar, ekspedisi, jne, tarif kirim', perm: 'developers.manage' }),
   P({ to: '/settings/ads', title: 'Integrasi iklan', path: SET, description: 'Hubungkan akun iklan (Meta, Google) untuk menghitung ROAS dan biaya per prospek.', keywords: 'ads, facebook ads, meta, google ads, roas, pixel, capi, konversi', perm: 'developers.manage' }),
+  P({ to: '/settings/erp', title: 'ClickERP', path: SET, description: 'Sambungkan ClickERP agar tagihan, penawaran, dan inquiry pelanggan tampil di samping chat sesuai hak tiap staf.', keywords: 'erp, clickerp, panel erp, tagihan, faktur, invoice, penawaran, quotation, inquiry, piutang', perm: 'developers.manage' }),
   P({ to: '/settings/integrations', title: 'Developer', path: SET, description: 'Kunci API, webhook keluar, riwayat pengiriman, dan dokumentasi API publik untuk sistem eksternal.', keywords: 'integrasi & api, api key, token, webhook, rest, kunci api, otp api, erp, openapi, postman', perm: 'developers.manage' }),
 ];
 

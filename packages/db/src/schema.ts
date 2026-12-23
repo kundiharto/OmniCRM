@@ -2582,7 +2582,7 @@ export const workspaceIntegrations = pgTable(
   {
     id: id(),
     workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-    provider: text('provider').notNull(), // rajaongkir | qrisly | meta_ads | tiktok_ads
+    provider: text('provider').notNull(), // rajaongkir | qrisly | meta_ads | tiktok_ads | clickerp
     configEncrypted: text('config_encrypted').notNull(),
     /** Token URL webhook masuk (qrisly) — acak, tidak rahasia kriptografis tetapi tak dapat ditebak */
     webhookToken: text('webhook_token'),

@@ -12,6 +12,7 @@ Perubahan yang terasa oleh pengguna dan pengembang integrasi. Rincian teknis ada
 - **Channel Custom (API):** sambungkan aplikasi chat sendiri ke inbox, otomasi, dan AI.
 - **Serah terima AI ke manusia:** penanda di chat, kartu berisi kebutuhan, status, dan sentimen, tombol Ambil alih dan Buat tiket, serta menu "Serahkan ke manusia".
 - **Kunci integrasi (ClickERP):** ERP bertindak atas nama user yang sedang bekerja lewat bukti bertanda tangan, sehingga staf hanya bisa memakai inbox miliknya. Ada daftar user dan inbox, pemeriksaan sebelum kirim, rekonsiliasi status, dan webhook status tanpa isi chat. Lihat [kontraknya](docs/clickerp_integration_contract.md).
+- **Panel ClickERP di chat:** tagihan, penawaran, dan inquiry pelanggan tampil di samping percakapan sesuai hak tiap staf di ClickERP, dengan tombol Buat Draft Inquiry dan Buat Draft Quotation. Data dibaca langsung dan tidak disimpan di Omni CRM. Sambungkan di **Pengaturan → ClickERP**; sisi ClickERP perlu mengikuti [kontraknya](docs/clickerp_panel_contract.md).
 - **OTP di API v1:** `POST /api/v1/messages/otp` mengirim kode verifikasi lewat template resmi, dengan scope `otp:send`. Kodenya tidak disimpan, dan pemakaiannya masuk log audit.
 - **Berhenti dua level:** pelanggan bisa berhenti dari promosi saja atau dari semua pesan otomatis. Staf mengaturnya di panel kontak.
 
@@ -22,6 +23,9 @@ Perubahan yang terasa oleh pengguna dan pengembang integrasi. Rincian teknis ada
 - Kampanye, sequence, Status WhatsApp, dan kalendernya mengikuti hak akses channel. Staf tidak lagi bisa melihat, mengubah, atau menjalankannya di channel yang bukan haknya.
 - Nomor atau email yang dipakai beberapa kontak dijawab `409 contact_ambiguous` beserta kandidatnya. Sebelumnya API memilih kontak tertua.
 - Setelah serah terima, AI tidak membalas sampai mode Auto-Pilot dipilih lagi.
+
+### Diperbaiki
+- `npm run keys:rotate` sekarang ikut mengenkripsi ulang kredensial integrasi (ongkir, QRIS, iklan, ClickERP). Sebelumnya terlewat, sehingga integrasi itu putus setelah kunci lama dihapus.
 
 ### Pembaruan database
 - Migrasi `0049` sampai `0052` hanya menambah kolom, tabel, indeks, dan trigger. Jalankan `npm run db:migrate` sebelum menyalakan versi baru.

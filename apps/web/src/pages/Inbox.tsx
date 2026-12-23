@@ -6,10 +6,13 @@ import { Link, useParams } from 'react-router-dom';
 import { ChatPanel } from '../components/ChatPanel';
 import { ContactPanel } from '../components/ContactPanel';
 import { ConversationList } from '../components/ConversationList';
+import { ErpPanel } from '../components/ErpPanel';
 import { SidePanel, useMediaQuery } from '../components/layout';
 import { Empty } from '../components/ui';
 import { api, type Channel, type Conversation, type Me, can } from '../lib/api';
 import type { ConversationListKey } from '../lib/realtime';
+
+type DetailView = 'contact' | 'erp';
 
 /**
  * Panel detail kontak tertutup secara bawaan (ADR-0028). Di layar lebar ia menempel di samping dan
@@ -29,7 +32,16 @@ function useDetailPanel(userId: string, conversationId?: string) {
     },
     [docked, key, conversationId],
   );
-  return { docked, open, setOpen };
+  // Kontak atau ERP: dua isi untuk satu tempat, supaya kolom chat tidak makin sempit.
+  const viewKey = `omni.inbox.panel.${userId}`;
+  const [view, setView] = useState<DetailView>(() => (localStorage.getItem(viewKey) === 'erp' ? 'erp' : 'contact'));
+  const toggle = (v: DetailView) => {
+    if (open && view === v) return setOpen(false);
+    setView(v);
+    localStorage.setItem(viewKey, v);
+    setOpen(true);
+  };
+  return { docked, open, setOpen, view, toggle };
 }
 
 export function InboxPage({ me }: { me: Me }) {
@@ -44,6 +56,9 @@ export function InboxPage({ me }: { me: Me }) {
     enabled: !!conversationId,
   });
   const canViewContact = can(me, 'contacts.view');
+  const erp = useQuery({ queryKey: ['erp-status'], queryFn: () => api<{ enabled: boolean }>('/erp/status'), enabled: canViewContact, staleTime: 60_000 });
+  const erpOn = !!erp.data?.enabled && canViewContact && !conversation.data?.meta?.isGroup;
+  const view = erpOn ? panel.view : 'contact';
   const channels = useQuery({ queryKey: ['channels'], queryFn: () => api<Channel[]>('/channels') });
   const noChannel = channels.data?.length === 0;
 
@@ -57,8 +72,10 @@ export function InboxPage({ me }: { me: Me }) {
             key={conversation.data.id}
             me={me}
             conversation={conversation.data}
-            detailOpen={panel.open}
-            onToggleDetail={canViewContact ? () => panel.setOpen(!panel.open) : undefined}
+            detailOpen={panel.open && view === 'contact'}
+            onToggleDetail={canViewContact ? () => (panel.open && view === 'contact' ? panel.setOpen(false) : panel.toggle('contact')) : undefined}
+            erpOpen={panel.open && view === 'erp'}
+            onToggleErp={erpOn ? () => panel.toggle('erp') : undefined}
           />
         ) : (
           <>
@@ -77,8 +94,9 @@ export function InboxPage({ me }: { me: Me }) {
         )}
       </section>
       {conversation.data && canViewContact && panel.open && (
-        <SidePanel docked={panel.docked} onClose={close} title="Detail kontak">
-          <ContactPanel key={conversation.data.contact.id} contactId={conversation.data.contact.id} conversationId={conversation.data.id} />
+        <SidePanel docked={panel.docked} onClose={close} title={view === 'erp' ? 'ClickERP' : 'Detail kontak'}>
+          {view === 'erp' ? <ErpPanel key={conversation.data.id} me={me} conversation={conversation.data} />
+            : <ContactPanel key={conversation.data.contact.id} contactId={conversation.data.contact.id} conversationId={conversation.data.id} />}
         </SidePanel>
       )}
     </div>

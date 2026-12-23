@@ -23,6 +23,7 @@
     "test:address": "tsx --env-file=.env --test apps/api/test/address.test.ts",
     "test:calendar": "tsx --env-file=.env --test --test-concurrency=1 apps/api/test/calendar*.test.ts",
     "test:campaigns": "tsx --env-file=.env --test apps/api/test/campaigns-access.test.ts",
+    "test:erp-panel": "tsx --env-file=.env --test apps/api/test/erp-panel.test.ts",
     "test:notifications": "tsx --env-file=.env --test apps/api/test/notifications*.test.ts",
     "test:money": "tsx --test packages/money/test/*.test.ts",
     "test:web": "TSX_TSCONFIG_PATH=apps/web/test/tsconfig.json tsx --test apps/web/test/*.test.tsx",

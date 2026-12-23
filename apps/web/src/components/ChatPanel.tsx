@@ -1,7 +1,7 @@
 import { NewTicketModal } from '../pages/Tickets';
 import { AiFeedbackButtons } from './AiFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShoppingCart, AlarmClock, AlertCircle, Archive, ArrowLeft, Bot, Check, CheckCheck, CheckCircle2, Clock, Copy, Download, Eraser, Eye, FileText, Forward, Info, LifeBuoy, ListPlus, Lock, MapPin, MoreHorizontal, PanelRightClose, Pencil, Pin, Reply, RotateCcw, SmilePlus, Star, Trash2, UserRound } from 'lucide-react';
+import { ShoppingCart, AlarmClock, AlertCircle, Archive, ArrowLeft, Bot, Building2, Check, CheckCheck, CheckCircle2, Clock, Copy, Download, Eraser, Eye, FileText, Forward, Info, LifeBuoy, ListPlus, Lock, MapPin, MoreHorizontal, PanelRightClose, Pencil, Pin, Reply, RotateCcw, SmilePlus, Star, Trash2, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { menuItem, Popover, useElementWidth } from './layout';
 import { TaskModal } from './TaskModals';
@@ -32,11 +32,15 @@ export function ChatPanel({
   conversation,
   detailOpen,
   onToggleDetail,
+  erpOpen,
+  onToggleErp,
 }: {
   me: Me;
   conversation: Conversation;
   detailOpen: boolean;
   onToggleDetail?: () => void;
+  erpOpen?: boolean;
+  onToggleErp?: () => void;
 }) {
   const qc = useQueryClient();
   const id = conversation.id;
@@ -116,6 +120,8 @@ export function ChatPanel({
         conversation={conversation}
         detailOpen={detailOpen}
         onToggleDetail={onToggleDetail}
+        erpOpen={erpOpen}
+        onToggleErp={onToggleErp}
         onUpdate={(body) => update.mutate(body)}
         busy={viewers.length > 0 || !!presence}
         subtitle={
@@ -193,6 +199,8 @@ function ChatHeader({
   conversation,
   detailOpen,
   onToggleDetail,
+  erpOpen,
+  onToggleErp,
   onUpdate,
   subtitle,
   busy,
@@ -201,6 +209,8 @@ function ChatHeader({
   conversation: Conversation;
   detailOpen: boolean;
   onToggleDetail?: () => void;
+  erpOpen?: boolean;
+  onToggleErp?: () => void;
   onUpdate: (body: ConversationPatch) => void;
   subtitle: ReactNode;
   busy: boolean;
@@ -215,6 +225,7 @@ function ChatHeader({
   const showAi = width >= 680;
   const showSnooze = width >= 520;
   const showDoneLabel = width >= 460;
+  const showErp = width >= 400;
   const resolved = conversation.status === 'resolved';
   const snoozed = isSnoozed(conversation);
   const toggleSpam = useSpamToggle(conversation);
@@ -298,6 +309,12 @@ function ChatHeader({
           </button>
         ))}
 
+      {onToggleErp && showErp && (
+        <button className={`${icon} ${erpOpen ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500'}`} onClick={onToggleErp} aria-pressed={erpOpen} aria-label="ClickERP" title={erpOpen ? 'Tutup panel ClickERP' : 'Tagihan & penawaran di ClickERP'}>
+          <Building2 size={18} />
+        </button>
+      )}
+
       {onToggleDetail && (
         <button className={`${icon} ${detailOpen ? 'bg-indigo-50 text-indigo-700' : 'text-slate-500'}`} onClick={onToggleDetail} aria-pressed={detailOpen} aria-label="Detail kontak" title={detailOpen ? 'Tutup detail kontak' : 'Detail kontak'}>
           {detailOpen ? <PanelRightClose size={18} /> : <Info size={18} />}
@@ -333,6 +350,11 @@ function ChatHeader({
             {can(me, 'tasks.create') && (
               <button className={menuItem} onClick={() => (setTaskOpen(true), close())}>
                 <ListPlus size={14} /> Buat tugas
+              </button>
+            )}
+            {onToggleErp && (
+              <button className={menuItem} onClick={() => (onToggleErp(), close())}>
+                <Building2 size={14} /> {erpOpen ? 'Tutup panel ClickERP' : 'Panel ClickERP'}
               </button>
             )}
             {onToggleDetail && (

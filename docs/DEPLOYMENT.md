@@ -55,6 +55,8 @@ crm.domainanda.com {
            file_server }
 }
 ```
+**Panel ClickERP (ADR-0051):** hanya HTTPS publik. Bila ClickERP ada di jaringan internal, isi `ERP_PANEL_PRIVATE_HOSTS` dengan nama host atau `host:port`-nya. Alamat dan rahasianya diatur di Pengaturan → ClickERP.
+
 **API publik (ADR-0049):** isi `PUBLIC_BASE_URL`, karena alamat ini muncul di dokumentasi dan tautan lampiran. `/docs/api` mati di produksi sampai `ENABLE_PUBLIC_API_DOCS=1`; `/api/v1/openapi.json` selalu ada. Jalankan `npm run db:migrate` sebelum API versi baru. Biarkan `WEBHOOK_EGRESS_MODE` pada bawaannya di produksi.
 
 API memakai `trustProxy`, sehingga IP asli dipakai untuk rate limit login & IP allowlist API key — pastikan API hanya mendengarkan di `127.0.0.1`.
