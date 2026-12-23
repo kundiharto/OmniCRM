@@ -163,7 +163,7 @@ export const PERMISSION_MODULES = {
     label: 'Link WA & anti-spam grup',
     actions: { manage: ['Link, widget & aturan grup', 's'] },
   },
-  developers: { label: 'Integrasi & API', actions: { manage: ['API key & webhook', 'a'] } },
+  developers: { label: 'Developer (API & webhook)', actions: { manage: ['API key & webhook', 'a'] } },
   governance: {
     label: 'Tata kelola data',
     actions: {

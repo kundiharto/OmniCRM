@@ -15,6 +15,7 @@ const CHANNEL_STYLE: Record<ChannelType, { label: string; cls: string }> = {
   instagram: { label: 'IG', cls: 'tone-pink' },
   email: { label: '@', cls: 'tone-amber' },
   simulator: { label: 'SIM', cls: 'tone-slate' },
+  custom: { label: 'API', cls: 'tone-violet' },
   web: { label: 'WEB', cls: 'tone-violet' },
   tiktok: { label: 'TT', cls: 'tone-rose' },
 };

@@ -46,6 +46,7 @@ export const NOTIFICATION_TYPES = {
   'note.added': { label: 'Catatan internal di percakapan saya', group: 'chat', priority: 'low', channels: [true, false, false], perm: 'inbox.view', quietWhenViewing: true },
   'whisper': { label: 'Bisikan supervisor', group: 'chat', priority: 'urgent', channels: [true, true, false], perm: 'inbox.view', unmutable: true, quietWhenViewing: true },
   'conversation.assigned': { label: 'Percakapan ditugaskan/dialihkan ke saya', group: 'chat', priority: 'normal', channels: [true, true, false], perm: 'inbox.view', unmutable: true, quietWhenViewing: true },
+  'conversation.handover': { label: 'AI menyerahkan percakapan kepada saya', group: 'chat', priority: 'urgent', channels: [true, true, false], perm: 'inbox.view', unmutable: true, quietWhenViewing: true },
   'conversation.reassigned': { label: 'Percakapan saya dialihkan ke orang lain', group: 'chat', priority: 'normal', channels: [true, false, false] },
   'conversation.snooze_ended': { label: 'Percakapan yang ditunda muncul kembali', group: 'chat', priority: 'normal', channels: [true, true, false], perm: 'inbox.view', quietWhenViewing: true },
   'approval.requested': { label: 'Balasan menunggu persetujuan', group: 'chat', priority: 'urgent', channels: [true, true, false], perm: 'inbox.approve', unmutable: true },

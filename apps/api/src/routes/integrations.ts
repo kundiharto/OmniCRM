@@ -1,14 +1,16 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { apiKeys, apiRequestLog, groupModerationActions, groupRules, waLinks, webhookDeliveries, webhooks } from '@omni/db';
-import { encrypt, newToken, sha256 } from '@omni/server';
+import { decrypt, encrypt, newToken, sha256 } from '@omni/server';
 import { visibleChannelIds, requirePerm } from '../auth.ts';
 import { HttpError, db } from '../context.ts';
 import { audit } from '../services/audit.ts';
 import { reinvite, syncModeratedGroups } from '../services/groups.ts';
 import { getChannel } from '../services/ingest.ts';
 import { WEBHOOK_EVENTS, queueTestDelivery, webhookPolicy } from '../services/webhooks.ts';
+import { HOOK_EVENTS, createHook, deleteHook, deliveryOut, hookOut, ownHook, pingHook, replayDelivery, rotateHookSecret, updateHook } from '../services/webhooks-v1.ts';
+import { API_V1_SCOPE_KEYS, WEBHOOK_V1_EVENTS } from '@omni/shared';
 import { evaluatePolicy } from '@omni/server';
 import { normalizePhone } from './contacts.ts';
 
@@ -29,6 +31,9 @@ export const API_SCOPES = [
   'tickets:read',
   'webhooks:manage',
 ] as const;
+/** Satu kunci bisa dipakai di /api/v1 dan /public/v1 (lama); scope keduanya digabung. */
+const ALL_SCOPES = [...new Set<string>([...API_V1_SCOPE_KEYS, ...API_SCOPES])] as [string, ...string[]];
+const DEFAULT_RATE = Math.min(1200, Math.max(10, Number(process.env.API_RATE_LIMIT_DEFAULT) || 120));
 
 const webhookBody = z.object({
   url: z.url().refine((u) => /^https?:\/\//.test(u), 'URL harus http(s)'),
@@ -89,7 +94,7 @@ export async function integrationRoutes(app: FastifyInstance) {
   app.get('/api-keys', async (req) => {
     const me = requirePerm(req, 'developers.manage');
     const rows = await db.select().from(apiKeys).where(eq(apiKeys.workspaceId, me.workspaceId)).orderBy(desc(apiKeys.createdAt));
-    return { scopes: API_SCOPES, keys: rows.map(({ hash: _h, ...r }) => r) };
+    return { scopes: ALL_SCOPES, defaultRateLimit: DEFAULT_RATE, keys: rows.map(({ hash: _h, ...r }) => r) };
   });
 
   app.post('/api-keys', async (req) => {
@@ -97,9 +102,9 @@ export async function integrationRoutes(app: FastifyInstance) {
     const body = z
       .object({
         name: z.string().min(1).max(80),
-        scopes: z.array(z.enum(API_SCOPES)).min(1),
+        scopes: z.array(z.enum(ALL_SCOPES)).min(1),
         ipAllowlist: z.array(z.string().max(64)).max(50).default([]),
-        rateLimitPerMinute: z.number().int().min(10).max(1200).default(120),
+        rateLimitPerMinute: z.number().int().min(10).max(1200).default(DEFAULT_RATE),
         expiresInDays: z.number().int().min(1).max(3650).nullable().default(null),
       })
       .parse(req.body);
@@ -123,6 +128,22 @@ export async function integrationRoutes(app: FastifyInstance) {
     return { ...rest, key }; // ditampilkan sekali
   });
 
+  /** Ganti kunci: kunci baru dengan pengaturan sama, kunci lama langsung dicabut */
+  app.post('/api-keys/:id/rotate', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    const id = z.uuid().parse((req.params as { id: string }).id);
+    const key = `omni_live_${newToken(24)}`;
+    const row = await db.transaction(async (tx) => {
+      const [old] = await tx.update(apiKeys).set({ revokedAt: new Date() }).where(and(eq(apiKeys.id, id), eq(apiKeys.workspaceId, me.workspaceId), isNull(apiKeys.revokedAt))).returning();
+      if (!old) throw new HttpError(404, 'API key tidak ditemukan atau sudah dicabut');
+      const [created] = await tx.insert(apiKeys).values({ workspaceId: me.workspaceId, name: old.name, prefix: key.slice(0, 16), hash: sha256(key), scopes: old.scopes, ipAllowlist: old.ipAllowlist, rateLimitPerMinute: old.rateLimitPerMinute, expiresAt: old.expiresAt, createdBy: me.id }).returning();
+      return created!;
+    });
+    await audit({ workspaceId: me.workspaceId, id: me.id, name: me.name, role: me.role }, 'api_key.rotate', 'api_key', row.id, null, { replaced: id }, req.ip);
+    const { hash: _h, ...rest } = row;
+    return { ...rest, key };
+  });
+
   app.delete('/api-keys/:id', async (req) => {
     const me = requirePerm(req, 'developers.manage');
     await db.update(apiKeys).set({ revokedAt: new Date() }).where(and(eq(apiKeys.id, (req.params as { id: string }).id), eq(apiKeys.workspaceId, me.workspaceId)));
@@ -138,7 +159,7 @@ export async function integrationRoutes(app: FastifyInstance) {
   // ── Webhook ──
   app.get('/webhooks-out', async (req) => {
     const me = requirePerm(req, 'developers.manage');
-    const rows = await db.select().from(webhooks).where(eq(webhooks.workspaceId, me.workspaceId)).orderBy(desc(webhooks.createdAt));
+    const rows = await db.select().from(webhooks).where(and(eq(webhooks.workspaceId, me.workspaceId), eq(webhooks.apiVersion, 'legacy'))).orderBy(desc(webhooks.createdAt));
     return { events: WEBHOOK_EVENTS, webhooks: rows.map(publicWebhook) };
   });
   app.post('/webhooks-out', async (req) => {
@@ -173,6 +194,55 @@ export async function integrationRoutes(app: FastifyInstance) {
     await queueTestDelivery(w.id);
     return { ok: true };
   });
+
+  // ── Webhook v1 (ADR-0049): layar Developer; logika sama dengan /api/v1/webhooks ──
+  const hookBody = z.strictObject({ url: z.url().max(2000), events: z.array(z.enum(HOOK_EVENTS)).min(1), description: z.string().trim().max(200).nullable().optional(), active: z.boolean().optional() });
+  const idOf = (req: { params: unknown }) => {
+    const r = z.uuid().safeParse((req.params as { id: string }).id);
+    if (!r.success) throw new HttpError(404, 'Data tidak ditemukan');
+    return r.data;
+  };
+  const who = (me: ReturnType<typeof requirePerm>) => ({ workspaceId: me.workspaceId, id: me.id, name: me.name, role: me.role });
+  app.get('/webhooks-v1', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    const rows = await db.select().from(webhooks).where(and(eq(webhooks.workspaceId, me.workspaceId), eq(webhooks.apiVersion, 'v1'))).orderBy(desc(webhooks.createdAt));
+    return { events: WEBHOOK_V1_EVENTS, webhooks: rows.map(hookOut) };
+  });
+  app.post('/webhooks-v1', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    const h = await createHook(me.workspaceId, hookBody.parse(req.body));
+    await audit(who(me), 'webhook.create', 'webhook', h.id, null, { events: h.events }, req.ip);
+    return h;
+  });
+  app.patch('/webhooks-v1/:id', async (req) => updateHook(requirePerm(req, 'developers.manage').workspaceId, idOf(req), hookBody.partial().parse(req.body)));
+  app.delete('/webhooks-v1/:id', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    await deleteHook(me.workspaceId, idOf(req));
+    await audit(who(me), 'webhook.delete', 'webhook', idOf(req), null, {}, req.ip);
+    return { ok: true };
+  });
+  app.post('/webhooks-v1/:id/test', async (req) => pingHook(requirePerm(req, 'developers.manage').workspaceId, idOf(req)));
+  app.post('/webhooks-v1/:id/rotate-secret', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    const r = await rotateHookSecret(me.workspaceId, idOf(req));
+    await audit(who(me), 'webhook.rotate_secret', 'webhook', idOf(req), null, {}, req.ip);
+    return r;
+  });
+  app.get('/webhooks-v1/:id/secret', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    const w = await ownHook(me.workspaceId, idOf(req));
+    await audit(who(me), 'webhook.reveal_secret', 'webhook', w.id, null, {}, req.ip);
+    return { secret: decrypt(w.secretEnc) };
+  });
+  app.get('/webhook-deliveries', async (req) => {
+    const me = requirePerm(req, 'developers.manage');
+    const q = z.object({ status: z.enum(['pending', 'delivered', 'failed']).optional(), event: z.string().max(60).optional(), webhookId: z.uuid().optional(), page: z.coerce.number().int().min(1).max(1000).default(1) }).parse(req.query);
+    const rows = await db.select({ d: webhookDeliveries, url: webhooks.url }).from(webhookDeliveries).innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+      .where(and(eq(webhooks.workspaceId, me.workspaceId), eq(webhooks.apiVersion, 'v1'), q.status ? eq(webhookDeliveries.status, q.status) : undefined, q.event ? eq(webhookDeliveries.event, q.event) : undefined, q.webhookId ? eq(webhookDeliveries.webhookId, q.webhookId) : undefined))
+      .orderBy(desc(webhookDeliveries.createdAt)).limit(51).offset((q.page - 1) * 50);
+    return { rows: rows.slice(0, 50).map((r) => ({ ...deliveryOut(r.d), url: r.url })), hasMore: rows.length > 50 };
+  });
+  app.post('/webhook-deliveries/:id/replay', async (req) => replayDelivery(requirePerm(req, 'developers.manage').workspaceId, idOf(req)));
 
   // ── Link & widget WhatsApp ──
   app.get('/wa-links', async (req) => {

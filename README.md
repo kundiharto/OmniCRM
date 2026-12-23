@@ -4,7 +4,7 @@
 
 **Semua chat pelanggan di satu tempat. AI dan otomasi yang mengerjakan sisanya.**
 
-CRM omnichannel sumber terbuka untuk bisnis Indonesia: inbox tim, agen AI spesialis, macro, otomasi tanpa kode, dan penjualan langsung dari chat. Berjalan di server Anda sendiri, datanya milik Anda.
+CRM omnichannel sumber terbuka untuk bisnis Indonesia: inbox tim, agen AI spesialis, macro, otomasi tanpa kode, penjualan langsung dari chat, serta API dan webhook untuk ERP atau situs Anda. Berjalan di server Anda sendiri, datanya milik Anda.
 
 [![CI](https://github.com/kundiharto/OmniCRM/actions/workflows/ci.yml/badge.svg)](https://github.com/kundiharto/OmniCRM/actions/workflows/ci.yml)
 [![Lisensi MIT](https://img.shields.io/badge/lisensi-MIT-4f46e5.svg)](LICENSE)
@@ -12,7 +12,7 @@ CRM omnichannel sumber terbuka untuk bisnis Indonesia: inbox tim, agen AI spesia
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6.svg)
 ![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169e1.svg)
 
-[Keunggulan](#kenapa-omni-crm) · [Fitur](#fitur-unggulan) · [Channel](#channel-yang-didukung) · [Mulai cepat](#mulai-cepat) · [Arsitektur](#arsitektur) · [Dokumentasi](#dokumentasi)
+[Keunggulan](#kenapa-omni-crm) · [Fitur](#fitur-unggulan) · [Channel](#channel-yang-didukung) · [Mulai cepat](#mulai-cepat) · [API](#api-publik) · [Arsitektur](#arsitektur) · [Dokumentasi](#dokumentasi)
 
 ![Inbox Omni CRM: daftar percakapan, isi chat, dan detail kontak](docs/images/inbox.png)
 
@@ -26,6 +26,7 @@ CRM omnichannel sumber terbuka untuk bisnis Indonesia: inbox tim, agen AI spesia
 | **Otomasi untuk semua data** | Aturan "kalau ini terjadi, lakukan itu" berlaku untuk kontak, pesanan, tugas, tiket, dan modul baru, tanpa menulis kode. |
 | **Satu perintah, banyak pekerjaan** | Ketik `/kirim`: balasan terisi, tag terpasang, tugas follow-up dibuat, percakapan selesai. |
 | **Jualan tanpa keluar dari chat** | Cek ongkir, buat pesanan, dan kirim QRIS dari percakapan, oleh staf atau AI. |
+| **Mudah disambungkan** | REST API, webhook bertanda tangan, dan dokumentasi interaktif untuk ERP, situs, n8n, atau aplikasi chat sendiri. |
 | **Biaya AI terkendali** | Pakai penyedia AI pilihan Anda. Sapaan ringan dan pertanyaan berulang bisa dijawab tanpa memanggil model. |
 | **Dibuat untuk Indonesia** | Antarmuka Indonesia, alamat sampai kelurahan dengan kode pos, filter kata kasar lokal, ongkir, dan QRIS. |
 
@@ -66,7 +67,7 @@ Macro mengisi nama pelanggan dan pesanan terakhir, lalu menjalankan aksi berurut
 
 - **Pembagian chat pintar:** ke staf yang terakhir melayani, lalu tim sesuai keahlian, lalu bergiliran sesuai kapasitas.
 - **SLA dan prioritas:** hitung mundur di tiap chat. Pelanggan kesal dan VIP naik ke atas.
-- **Serah terima lengkap:** ringkasan kebutuhan, status, dan sentimen ikut berpindah.
+- **Serah terima lengkap:** saat AI menyerahkan chat, staf langsung melihat alasan, kebutuhan, status, dan sentimen pelanggan.
 - **Bisikan supervisor, @mention, dan catatan internal** yang tidak pernah terlihat pelanggan.
 - **Gerbang persetujuan:** diskon besar atau kata sensitif ditahan sampai disetujui.
 
@@ -112,6 +113,7 @@ flowchart LR
 | Instagram, Messenger, Telegram, Email | Pesan dua arah; komentar Instagram | Server tiruan |
 | TikTok DM | Teks dan gambar | Server tiruan; token diganti manual |
 | Live chat website | Widget dengan AI dan pelacak kunjungan | Lingkungan pengembangan |
+| Channel Custom (API) | Aplikasi chat Anda sendiri lewat REST dan webhook | Lingkungan pengembangan |
 | Simulator | Mencoba seluruh alur tanpa akun apa pun | Bawaan |
 
 > [!WARNING]
@@ -141,6 +143,24 @@ Buka http://localhost:5173 dan masuk dengan `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PAS
 
 Untuk server, ikuti [panduan deploy](docs/DEPLOYMENT.md).
 
+## API publik
+
+Sambungkan ERP, situs, atau n8n lewat REST dan webhook bertanda tangan. Buat kunci di **Pengaturan → Developer**, lalu:
+
+```bash
+curl -X POST http://localhost:3001/api/v1/contacts/upsert \
+  -H "Authorization: Bearer $OMNI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"phone_e164":"+6281234567890","name":"Budi Santoso","source":"form-web"}'
+```
+
+- [Panduan API](docs/api/README.md): autentikasi, scope, batas permintaan, dan daftar 84 endpoint
+- [Webhook](docs/api/webhooks.md): 23 event dan contoh verifikasi tanda tangan
+- [Resep](docs/api/recipes.md): kirim WhatsApp, form situs, ERP, n8n, dan Channel Custom
+- [OpenAPI 3.1](docs/api/openapi.yaml) dan [koleksi Postman](docs/api/postman_collection.json)
+
+Dokumentasi interaktif terbuka di http://localhost:3001/docs/api saat aplikasi berjalan.
+
 ## Arsitektur
 
 ```text
@@ -158,6 +178,8 @@ PostgreSQL menyimpan data, Redis menangani antrean. Setiap channel dan penyedia 
 | Dokumen | Isi |
 |---|---|
 | [Arsitektur](docs/ARCHITECTURE.md) | Gambaran sistem, alur data, keamanan, dan status tiap fase |
+| [API & webhook](docs/api/README.md) | REST `/api/v1`, webhook, resep integrasi, OpenAPI |
+| [Catatan perubahan](CHANGELOG.md) | Yang baru di tiap pembaruan, termasuk migrasi database |
 | [Deploy](docs/DEPLOYMENT.md) | Server, pemantauan, backup, dan rotasi kunci |
 | [Panduan per fitur](docs/phases/) | Cara kerja dan hasil uji tiap modul |
 | [Keputusan arsitektur](docs/adr/README.md) | Alasan di balik setiap pilihan teknis (ADR) |
@@ -165,7 +187,7 @@ PostgreSQL menyimpan data, Redis menangani antrean. Setiap channel dan penyedia 
 
 ## Status proyek
 
-Fitur di halaman ini sudah dibuat dan diuji di lingkungan pengembangan. **Belum diuji di server produksi**, dan beberapa layanan luar (Google, Meta, TikTok, dan pembayaran QRIS) belum diuji penuh dengan akun nyata. Cobalah di server uji lebih dulu.
+Fitur di halaman ini sudah dibuat dan diuji di lingkungan pengembangan. **Belum diuji di server produksi**, dan beberapa layanan luar (Google, Meta, TikTok, dan pembayaran QRIS) belum diuji penuh dengan akun nyata. API publik juga belum diuji dengan ERP atau n8n sungguhan. Cobalah di server uji lebih dulu.
 
 Belum tersedia: menjawab panggilan WhatsApp dari CRM, transkripsi pesan suara, dan modul invoice. Rinciannya ada di [status tiap fase](docs/ARCHITECTURE.md#8-roadmap--status-fase).
 

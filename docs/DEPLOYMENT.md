@@ -44,6 +44,7 @@ crm.domainanda.com {
   handle /api/*       { reverse_proxy 127.0.0.1:3001 }
   handle /socket.io/* { reverse_proxy 127.0.0.1:3001 }
   handle /public/*    { reverse_proxy 127.0.0.1:3001 }
+  handle /docs/api*   { reverse_proxy 127.0.0.1:3001 }   # Dokumentasi API; aktif bila ENABLE_PUBLIC_API_DOCS=1
   handle /widget/*    { reverse_proxy 127.0.0.1:3001 }
   handle /livechat/*  { reverse_proxy 127.0.0.1:3001 }   # Live Chat Website: widget.js + API pengunjung (CORS terbuka/terbatas per channel)
   handle /tracker/*   { reverse_proxy 127.0.0.1:3001 }   # Tracker website: skrip + penerima event
@@ -54,6 +55,8 @@ crm.domainanda.com {
            file_server }
 }
 ```
+**API publik (ADR-0049):** isi `PUBLIC_BASE_URL`, karena alamat ini muncul di dokumentasi dan tautan lampiran. `/docs/api` mati di produksi sampai `ENABLE_PUBLIC_API_DOCS=1`; `/api/v1/openapi.json` selalu ada. Jalankan `npm run db:migrate` sebelum API versi baru. Biarkan `WEBHOOK_EGRESS_MODE` pada bawaannya di produksi.
+
 API memakai `trustProxy`, sehingga IP asli dipakai untuk rate limit login & IP allowlist API key — pastikan API hanya mendengarkan di `127.0.0.1`.
 
 **Notifikasi (ADR-0030):** Web Push butuh HTTPS. API harus boleh membuka koneksi HTTPS keluar ke layanan push browser (`fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`). Isi `VAPID_SUBJECT` dengan `mailto:` yang valid. Mengganti kunci VAPID membuat semua perangkat harus mengaktifkan push lagi. Jalankan satu instance API (lihat konsekuensi ADR-0030).

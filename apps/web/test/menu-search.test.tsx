@@ -79,7 +79,7 @@ describe('indeks menu ↔ kode web (anti-basi)', () => {
     assert.match(read('apps/web/src/pages/ConfigSettings.tsx'), /params\.get\('key'\)/);
   });
   test('aksi cepat menunjuk halaman terdaftar & niat ?do= yang benar-benar ditangani', () => {
-    const src = ['Tasks', 'Catalog', 'Campaigns', 'Automation', 'AI', 'ContactFields', 'Integrations', 'Settings'].map((f) => read(`apps/web/src/pages/${f}.tsx`)).join('\n');
+    const src = ['Tasks', 'Catalog', 'Campaigns', 'Automation', 'AI', 'ContactFields', 'Integrations', 'Developer', 'Settings'].map((f) => read(`apps/web/src/pages/${f}.tsx`)).join('\n');
     const pageTo = new Set(MENU_PAGES.map((p) => p.to));
     for (const a of MENU_ACTIONS) {
       const [path, qs] = a.to.split('?');

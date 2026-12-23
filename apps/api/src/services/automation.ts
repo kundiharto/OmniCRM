@@ -21,13 +21,13 @@ import {
   type FormField,
   type KeywordMatch,
 } from '@omni/db';
-import { CHANNEL_CAPABILITIES, REGION_ATTR_KEYS, WS, regionKey, renderNumberedOptions, type InteractivePayload, type RegionPath } from '@omni/shared';
+import { CHANNEL_CAPABILITIES, HANDOVER_REASONS, REGION_ATTR_KEYS, WS, regionKey, renderNumberedOptions, type HandoverActor, type HandoverReasonCode, type InteractivePayload, type RegionPath } from '@omni/shared';
 import { addressOf, applyResolved, resolveAddress } from './address.ts';
 import { getRegion, regionsByPostal, searchRegions } from './regions.ts';
 import { bullConnection, db, io, log, redis, settings } from '../context.ts';
 import { emitToChannel, rooms } from '../realtime.ts';
 import { conversationView } from '../views.ts';
-import { routeConversation, scheduleHandover } from './orchestration.ts';
+import { activeHandover, handoverToHuman } from './handover.ts';
 import { applyShiftChange, evaluateAiHours } from './ai-hours.ts';
 import { handleCsatReply } from './csat.ts';
 import { runTool, toolCatalog } from './ai-tools.ts';
@@ -111,15 +111,10 @@ async function refreshConv(conv: Conv) {
   emitToChannel(conv.workspaceId, conv.channelId, WS.conversationUpsert, view);
 }
 
-/** Serahkan ke manusia: AI berhenti, catatan internal, round-robin bila belum ada assignee. */
-export async function handover(conv: Conv, reason: string) {
-  await db.update(conversations).set({ aiMode: 'copilot', handledBy: 'human' }).where(eq(conversations.id, conv.id));
-  await note(conv, `🤖→👤 Diserahkan ke manusia: ${reason}`);
-  let to = conv.assigneeId;
-  if (!to) to = (await routeConversation({ id: conv.id, workspaceId: conv.workspaceId, channelId: conv.channelId, contactId: conv.contactId, intent: null }, null))?.userId ?? null;
-  // Warm handover: kartu ringkasan untuk staf yang menerima (ADR-0024 §5)
-  scheduleHandover(conv.id, to, `eskalasi AI: ${reason}`);
-  await refreshConv(conv);
+/** Serahkan ke manusia (ADR-0049). Percakapan yang masih dalam serah terima aktif tidak diserahkan dua kali. */
+export async function handover(conv: Conv, reason: string, code: HandoverReasonCode, from: HandoverActor) {
+  if (await activeHandover(conv.id)) return;
+  await handoverToHuman(conv.id, { reasonCode: code, reasonLabel: reason, from });
 }
 
 async function addTag(workspaceId: string, contactId: string, name: string) {
@@ -227,10 +222,12 @@ async function runFrom(conv: Conv, flow: typeof flows.$inferSelect, s: Session, 
       }
       case 'handover':
         await endSession(s);
-        await handover(conv, node.note ?? 'Alur meminta staf');
+        await handover(conv, node.note ?? HANDOVER_REASONS.flow_requested, 'flow_requested', 'bot');
         return;
       case 'ai':
         await endSession(s);
+        // Percakapan sudah diserahkan ke staf → alur tidak boleh menyalakan AI lagi (ADR-0049)
+        if (await activeHandover(conv.id)) return;
         await db.update(conversations).set({ aiMode: 'auto', handledBy: 'ai' }).where(eq(conversations.id, conv.id));
         await refreshConv(conv);
         return;
@@ -511,13 +508,16 @@ async function runAutopilot(conv: Conv) {
       toolLog.push({ name: String(c.name), ok: res.ok });
       if (res.handover) { forced = res.handover; forcedReply = res.handoverReply ?? null; }
     }
-    d = forced ? { reply: forcedReply, handover: true, reason: forced, actions: [], grounded: true } : await decideAutopilot(conv.id, { toolsPrompt: cat.prompt, shippingBlock: cat.shippingBlock, toolResults: results });
+    d = forced ? { reply: forcedReply, handover: true, reason: forced, reasonCode: 'tool_failed', actions: [], grounded: true } : await decideAutopilot(conv.id, { toolsPrompt: cat.prompt, shippingBlock: cat.shippingBlock, toolResults: results });
     if (forced) break;
   }
   // Sisa permintaan alat (melebihi batas putaran) tidak dijalankan; tanpa balasan → serahkan ke manusia
   const pendingTool = d.actions.some((a) => a.type === 'tool');
   d.actions = d.actions.filter((a) => a.type !== 'tool');
-  if (pendingTool && !d.reply && !d.handover) d = { ...d, handover: true, reason: 'Permintaan alat melebihi batas putaran' };
+  if (pendingTool && !d.reply && !d.handover) d = { ...d, handover: true, reason: 'Permintaan alat melebihi batas putaran', reasonCode: 'tool_failed' };
+  // AI berpikir beberapa detik: bila selama itu percakapan diserahkan/diambil alih, jangan membalas (ADR-0049)
+  const [now] = await db.select({ aiMode: conversations.aiMode }).from(conversations).where(eq(conversations.id, conv.id));
+  if (now?.aiMode !== 'auto') return { outcome: 'skipped', detail: { reason: 'AI dihentikan saat menyiapkan balasan' } };
   if (d.reply && !d.handover) {
     await db.update(conversations).set({ handledBy: 'ai' }).where(eq(conversations.id, conv.id));
     await say(conv, d.reply, 'ai');
@@ -533,7 +533,7 @@ async function runAutopilot(conv: Conv) {
       log.warn({ err: (err as Error).message, action: a.type }, 'aksi Auto-Pilot gagal');
     }
   }
-  if (d.handover) await handover(conv, d.reason ?? 'Diputuskan AI');
+  if (d.handover) await handover(conv, d.reason ?? HANDOVER_REASONS.ai_decision, d.reasonCode ?? 'ai_decision', 'ai');
   else await refreshConv(conv);
   return { outcome: d.handover ? 'handover' : 'replied', detail: { reason: d.reason, actions: applied, servedBy: d.servedBy, grounded: d.grounded, ...(d.agent ? { agent: d.agent.name } : {}), ...(toolLog.length ? { tools: toolLog } : {}) } };
 }

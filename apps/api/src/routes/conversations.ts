@@ -2,14 +2,15 @@ import { maybeSendCsat } from '../services/csat.ts';
 import { and, eq, exists, ilike, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { assignmentLog, contacts, conversations, messages, users } from '@omni/db';
-import { CHANNEL_CAPABILITIES, WS } from '@omni/shared';
+import { assignmentLog, contacts, conversations, messages, teams, users } from '@omni/db';
+import { CHANNEL_CAPABILITIES, HANDOVER_REASON_CODES, WS } from '@omni/shared';
 import { loadAccessibleConversation, visibleChannelIds, requirePerm, can } from '../auth.ts';
 import { HttpError, db } from '../context.ts';
 import { emitToChannel } from '../realtime.ts';
 import { getChannel } from '../services/ingest.ts';
 import { messageAction, replyWindow, sendFromAgent } from '../services/outbound.ts';
-import { notifyMentions, scheduleHandover } from '../services/orchestration.ts';
+import { activeHandover, handoverToHuman, scheduleHandover } from '../services/handover.ts';
+import { notifyMentions } from '../services/orchestration.ts';
 import { sendReadReceipts } from '../services/presence.ts';
 import { conversationView, conversationViews, messageViews } from '../views.ts';
 import { conversationScope } from '../services/scope.ts';
@@ -222,6 +223,27 @@ export async function conversationRoutes(app: FastifyInstance) {
     const view = await conversationView(conv.id);
     emitToChannel(conv.workspaceId, conv.channelId, WS.conversationUpsert, view);
     return view;
+  });
+
+  /** Serahkan dari AI ke manusia (ADR-0049): AI berhenti, staf/tim ditugaskan, kartu ringkasan internal dibuat */
+  app.post('/conversations/:id/handover', async (req) => {
+    const me = requirePerm(req, 'inbox.update');
+    const conv = await loadAccessibleConversation(me, (req.params as { id: string }).id);
+    const b = z
+      .object({ reasonCode: z.enum(HANDOVER_REASON_CODES).default('manual'), reasonLabel: z.string().trim().min(3).max(300).optional(), toUserId: z.uuid().optional(), toTeamId: z.uuid().optional(), metadata: z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean()])).optional() })
+      .parse(req.body ?? {});
+    if (b.toUserId && b.toUserId !== me.id && b.toUserId !== conv.assigneeId && !can(me, 'inbox.assign')) throw new HttpError(403, 'Anda tidak punya izin menugaskan percakapan ke staf lain');
+    if (b.toUserId) {
+      const [u] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, b.toUserId), eq(users.workspaceId, me.workspaceId), eq(users.active, true)));
+      if (!u) throw new HttpError(422, 'Staf tujuan tidak ditemukan');
+    }
+    if (b.toTeamId) {
+      const [t] = await db.select({ id: teams.id }).from(teams).where(and(eq(teams.id, b.toTeamId), eq(teams.workspaceId, me.workspaceId)));
+      if (!t) throw new HttpError(422, 'Tim tujuan tidak ditemukan');
+    }
+    if (await activeHandover(conv.id)) throw new HttpError(409, 'Percakapan ini sudah diserahkan ke manusia');
+    const id = await handoverToHuman(conv.id, { ...b, from: 'agent', actor: { id: me.id, name: me.name } });
+    return { id };
   });
 
   // ── Aksi atas pesan: reaksi, edit, hapus untuk semua ───────────────────────

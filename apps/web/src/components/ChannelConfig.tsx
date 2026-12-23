@@ -113,6 +113,7 @@ export const CHANNEL_KINDS: ChannelKind[] = [
     ],
   },
   { type: 'web', label: 'Live Chat Website', hint: 'Widget chat berAI untuk website Anda (tanpa kode, 1 baris script)', fields: [] },
+  { type: 'custom', label: 'Channel Custom (API)', hint: 'Hubungkan aplikasi atau kanal lain lewat API: pesan masuk dikirim ke API, balasan diterima lewat webhook', fields: [] },
   { type: 'simulator', label: 'Simulator', hint: 'Uji coba tanpa akun apa pun', fields: [] },
 ];
 

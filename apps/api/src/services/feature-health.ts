@@ -9,8 +9,11 @@ import { pendingPermissions, staleRolePermissions } from './permission-review.ts
  * Pemantau live (ADR-0041): mencatat rute yang terdaftar dan rute yang MELAYANI permintaan tanpa melewati penjaga
  * (requireUser/requirePerm) padahal tidak dideklarasikan publik di registry fitur. Hanya di memori; tanpa data pelanggan.
  */
-const PREFIXES = ['/api', '/public/v1'];
-const strip = (url: string) => PREFIXES.reduce((u, p) => (u.startsWith(`${p}/`) ? u.slice(p.length) : u), url);
+const PREFIXES = ['/api/v1', '/api', '/public/v1'];
+const strip = (url: string) => {
+  const p = PREFIXES.find((x) => url.startsWith(`${x}/`));
+  return p ? url.slice(p.length) : url;
+};
 
 const declared = new Set(FEATURES.flatMap((f) => [...Object.keys(f.publicRoutes ?? {}), ...Object.keys(f.sessionRoutes ?? {})]));
 export const monitor = { routes: new Set<string>(), unguarded: new Map<string, { count: number; last: string }>() };

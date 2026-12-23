@@ -50,6 +50,8 @@ export const DENY_TABLES = new Set([
   'profanity_terms',
   // Label WhatsApp (ADR-0048): cermin data HP, dikelola mesin sinkron; aturan cukup memakai tag kontak
   'wa_labels', 'wa_label_chats',
+  // Outbox webhook /api/v1 (ADR-0049): infrastruktur sistem
+  'webhook_events',
   // Sinkron kontak (ADR-0040): kredensial terenkripsi & tautan penyedia
   'contact_sync_accounts', 'contact_external_links',
   // Kalender & booking (ADR-0032): kredensial, token, dan jadwal pribadi; perubahan booking hanya lewat services/booking.ts

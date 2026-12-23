@@ -1,5 +1,6 @@
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { contacts, conversations, leadStatuses, messages, pipelineStages, serviceForms } from '@omni/db';
+import type { HandoverReasonCode } from '@omni/shared';
 import { ai } from './context.ts';
 import { activeProfile } from './copilot.ts';
 import { retrieve, searchProducts } from './knowledge.ts';
@@ -24,6 +25,8 @@ export interface AutopilotDecision {
   reply: string | null;
   handover: boolean;
   reason: string | null;
+  /** Kode alasan berbasis aturan (ADR-0049); diisi bila `handover` */
+  reasonCode?: HandoverReasonCode;
   actions: AutopilotAction[];
   servedBy?: string;
   grounded: boolean;
@@ -46,6 +49,14 @@ const SHIPPING_BRIDGE = 'Baik kak, untuk ongkirnya kami cek dulu bersama tim ya,
 export function deterministicHandover(text: string): string | null {
   const m = HANDOVER_PATTERNS.exec(text);
   return m ? `Pelanggan menyebut "${m[0]}" — perlu ditangani manusia` : null;
+}
+
+/** Golongkan kata pemicu guardrail tanpa AI (ADR-0049). */
+export function handoverCodeOf(text: string): HandoverReasonCode {
+  const w = HANDOVER_PATTERNS.exec(text)?.[0].toLowerCase() ?? '';
+  if (/^(admin|manusia|cs asli|operator|orang asli|bicara dengan)/.test(w)) return 'user_requested_human';
+  if (/^(lapor|somasi|pengacara|polisi)/.test(w)) return 'sensitive_topic';
+  return 'complaint_detected';
 }
 
 export interface AutopilotOpts {
@@ -77,7 +88,7 @@ export async function decideAutopilot(conversationId: string, opts: AutopilotOpt
 
   // Guardrail 1: kata kunci keluhan / minta manusia
   const forced = deterministicHandover(lastIn);
-  if (forced) return { reply: null, handover: true, reason: forced, actions: [], grounded: false };
+  if (forced) return { reply: null, handover: true, reason: forced, reasonCode: handoverCodeOf(lastIn), actions: [], grounded: false };
 
   // Guardrail 2: terlalu banyak balasan AI berturut-turut
   let streak = 0;
@@ -85,7 +96,7 @@ export async function decideAutopilot(conversationId: string, opts: AutopilotOpt
     if (m.direction === 'out' && m.senderType === 'ai') streak++;
     else if (m.direction === 'out' && (m.senderType === 'user' || m.senderType === 'external')) break;
   }
-  if (streak >= rt.maxAutoReplies) return { reply: null, handover: true, reason: `AI sudah membalas ${streak}× berturut-turut (batas ${rt.maxAutoReplies})`, actions: [], grounded: false };
+  if (streak >= rt.maxAutoReplies) return { reply: null, handover: true, reason: `AI sudah membalas ${streak}× berturut-turut (batas ${rt.maxAutoReplies})`, reasonCode: 'max_ai_turns', actions: [], grounded: false };
 
   const cfg = await loadEfficiency(conv.workspaceId);
   const topK = cfg.features.microRag ? cfg.kbTopK : 5;
@@ -115,10 +126,10 @@ export async function decideAutopilot(conversationId: string, opts: AutopilotOpt
   const shippingQ = isShippingQuestion(lastIn);
   const shippingReady = !!opts.toolsPrompt && opts.shippingBlock == null && /cek_ongkir/.test(opts.toolsPrompt);
   if (!ownKb && !opts.toolResults?.length && shippingQ && !shippingReady) {
-    return { reply: SHIPPING_BRIDGE, handover: true, reason: `Pelanggan menanyakan ongkir, tetapi ${opts.shippingBlock ?? 'alat cek ongkir belum tersedia'}`, actions: [], grounded: false };
+    return { reply: SHIPPING_BRIDGE, handover: true, reason: `Pelanggan menanyakan ongkir, tetapi ${opts.shippingBlock ?? 'alat cek ongkir belum tersedia'}`, reasonCode: 'out_of_kb', actions: [], grounded: false };
   }
   if (!grounded && !shippingQ && PRICE_QUESTION.test(lastIn) && rt.handoverNoData) {
-    return { reply: null, handover: true, reason: 'Pertanyaan harga/stok produk tanpa data pendukung di katalog/pengetahuan (tidak ada produk/artikel yang cocok)', actions: [], grounded: false };
+    return { reply: null, handover: true, reason: 'Pertanyaan harga/stok produk tanpa data pendukung di katalog/pengetahuan (tidak ada produk/artikel yang cocok)', reasonCode: 'out_of_kb', actions: [], grounded: false };
   }
 
   const task = `Kamu menangani percakapan ini secara otomatis. Tentukan balasan untuk pesan terakhir pelanggan dan aksi CRM bila jelas dari percakapan.
@@ -155,10 +166,10 @@ Jawab HANYA JSON valid: {"reply":"...","handover":false,"reason":null,"actions":
   } catch (err) {
     // ADR-0009 §6: semua sumber gagal → serahkan ke manusia, percakapan tidak macet
     const reason = err instanceof AiUnavailableError ? `AI tidak tersedia: ${err.message}` : `AI gagal: ${(err as Error).message}`;
-    return { reply: null, handover: true, reason, actions: [], grounded };
+    return { reply: null, handover: true, reason, reasonCode: 'ai_unavailable', actions: [], grounded };
   }
   const parsed = parseJsonLoose<{ reply?: string | null; handover?: boolean; reason?: string | null; actions?: AutopilotAction[] }>(out.result.text);
-  if (!parsed) return { reply: null, handover: true, reason: 'Keluaran AI tidak dapat dibaca', actions: [], servedBy: out.source.name, grounded };
+  if (!parsed) return { reply: null, handover: true, reason: 'Keluaran AI tidak dapat dibaca', reasonCode: 'ai_unavailable', actions: [], servedBy: out.source.name, grounded };
   const reply = parsed.reply?.trim() || null;
   const actions = Array.isArray(parsed.actions) ? parsed.actions.slice(0, opts.toolsPrompt ? 4 : 3) : [];
   // Memanggil alat tanpa balasan adalah sah (balasan menyusul setelah hasil alat tersedia)
@@ -167,6 +178,7 @@ Jawab HANYA JSON valid: {"reply":"...","handover":false,"reason":null,"actions":
     reply,
     handover: !!parsed.handover || (!reply && !awaitingTool),
     reason: parsed.handover ? (parsed.reason ?? 'Diputuskan AI') : !reply && !awaitingTool ? 'AI tidak menghasilkan balasan' : null,
+    ...(parsed.handover || (!reply && !awaitingTool) ? { reasonCode: parsed.handover ? (grounded ? 'ai_decision' as const : 'out_of_kb' as const) : 'ai_unavailable' as const } : {}),
     actions,
     servedBy: out.source.name,
     grounded,

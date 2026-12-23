@@ -1,5 +1,7 @@
 # Fase 8 — Integrasi, Grup & Anti-Spam
 
+> API publik terbaru adalah `/api/v1` (ADR-0049). Lihat [panduan API](../api/README.md). `/public/v1` di halaman ini tetap berjalan.
+
 - **Status:** Selesai diimplementasikan (2026-12-07).
 - **ADR:** 0010 (egress), 0015 (consent), 0016 (kemampuan engine), 0017 (API publik, webhook, widget), 0018 (grup & anti-spam)
 

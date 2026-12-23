@@ -481,7 +481,7 @@ export async function publicApiRoutes(app: FastifyInstance) {
   // ── Webhook ──
   app.get('/webhooks', async (req) => {
     const k = need(req, 'webhooks:manage');
-    return (await db.select().from(webhooks).where(eq(webhooks.workspaceId, k.workspaceId))).map(publicWebhook);
+    return (await db.select().from(webhooks).where(and(eq(webhooks.workspaceId, k.workspaceId), eq(webhooks.apiVersion, 'legacy')))).map(publicWebhook);
   });
   app.post('/webhooks', async (req) => {
     const k = need(req, 'webhooks:manage');

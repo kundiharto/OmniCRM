@@ -13,6 +13,7 @@ export const CHANNEL_TYPES = [
   'simulator',
   'web',
   'tiktok',
+  'custom',
 ] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
@@ -26,6 +27,7 @@ export const CHANNEL_LABEL: Record<ChannelType, string> = {
   simulator: 'Simulator',
   web: 'Live Chat Website',
   tiktok: 'TikTok',
+  custom: 'Channel Custom (API)',
 };
 
 export type ConversationStatus = 'open' | 'pending' | 'resolved';
@@ -198,6 +200,8 @@ export const CHANNEL_CAPABILITIES: Record<ChannelType, ChannelCapabilities> = {
   simulator: { interactiveButtons: true, templates: false, replyWindowHours: null, status: false, groups: false, typing: false, media: true, subjectLine: false, replies: true, reactions: true, edit: true, deleteForEveryone: true, readReceipts: false },
   web: { interactiveButtons: false, templates: false, replyWindowHours: null, status: false, groups: false, typing: false, media: true, subjectLine: false, replies: true, reactions: true, edit: true, deleteForEveryone: true, readReceipts: false },
   tiktok: { interactiveButtons: false, templates: false, replyWindowHours: null, status: false, groups: false, typing: false, media: true, subjectLine: false, replies: true, reactions: true, edit: true, deleteForEveryone: true, readReceipts: false },
+  /** Channel dari sistem luar lewat /api/v1 (ADR-0049): masuk lewat API, keluar lewat webhook message.sent */
+  custom: { interactiveButtons: true, templates: false, replyWindowHours: null, status: false, groups: false, typing: false, media: true, subjectLine: false, replies: true, reactions: false, edit: false, deleteForEveryone: false, readReceipts: true },
 };
 
 /** Render pilihan interaktif sebagai teks bernomor (fallback ADR-0016) */
@@ -315,6 +319,8 @@ export function renderVariables(template: string, vars: Record<string, string | 
   return template.replace(/\{\{\s*([\w .-]+?)\s*\}\}/g, (m, k: string) => lower[k.toLowerCase()] ?? m);
 }
 
+export * from './handover.ts';
+export * from './api-v1.ts';
 export * from './permissions.ts';
 export * from './region.ts';
 export * from './notifications.ts';

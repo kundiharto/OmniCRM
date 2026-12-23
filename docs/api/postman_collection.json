@@ -1,0 +1,3062 @@
+{
+  "info": {
+    "name": "Omni CRM Public API v1",
+    "description": "API untuk menghubungkan Omni CRM dengan ERP, situs, dan aplikasi Anda.\n\n**Mulai:** buat API key di Pengaturan → Developer, lalu panggil `GET /me`.\n\n- Autentikasi: `Authorization: Bearer <api_key>`\n- Izin sebuah kunci = scope kunci **dan** izin peran pembuatnya\n- Nomor telepon memakai E.164 (`+6281234567890`), uang memakai rupiah penuh, waktu memakai ISO 8601 UTC\n- Field yang tidak dikenal ditolak (422)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{api_key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://crm.domainanda.com/api/v1"
+    },
+    {
+      "key": "api_key",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Sistem",
+      "description": "Kesehatan, identitas kunci, dan audit",
+      "item": [
+        {
+          "name": "Cek kesehatan API",
+          "request": {
+            "method": "GET",
+            "description": "Tanpa API key. Cocok untuk pemantau uptime.\n\nTidak memerlukan API key.",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Identitas API key",
+          "request": {
+            "method": "GET",
+            "description": "Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.\n\nScope: tidak ada; cukup API key yang aktif.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Log audit",
+          "request": {
+            "method": "GET",
+            "description": "Jejak tindakan penting di workspace.\n\nScope: `audit:read` (Baca log audit).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/audit-logs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "action",
+                  "value": "",
+                  "description": "Awalan aksi, mis. `api_key.`",
+                  "disabled": true
+                },
+                {
+                  "key": "actor_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "target_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Event & Analitik",
+      "description": "Event pelacakan, tautan, dan laporan",
+      "item": [
+        {
+          "name": "Kirim event pelacakan",
+          "request": {
+            "method": "POST",
+            "description": "Catat aktivitas dari situs atau aplikasi Anda. Masuk ke analitik funnel dan dikaitkan dengan kontak bila pengenalnya dikenal. Jangan kirim data pribadi di `properties`.\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/events",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "events"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"checkout_selesai\",\n  \"phone_e164\": \"+6281234567890\",\n  \"url\": \"https://toko.contoh.co.id/checkout\",\n  \"properties\": {\n    \"nilai\": 318000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Daftar tautan pelacakan",
+          "request": {
+            "method": "GET",
+            "description": "Tautan WhatsApp berkode sumber beserta jumlah prospeknya.\n\nScope: `analytics:read` (Lihat analitik).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tracking-links",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tracking-links"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Buat tautan pelacakan",
+          "request": {
+            "method": "POST",
+            "description": "Membuat tautan wa.me dengan kode sumber, sehingga prospek yang masuk tercatat asalnya.\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tracking-links",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tracking-links"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Bio Instagram\",\n  \"code\": \"bio-ig\",\n  \"phone_e164\": \"+628123456789\",\n  \"text\": \"Halo, saya mau tanya produk\",\n  \"utm\": {\n    \"source\": \"instagram\",\n    \"medium\": \"bio\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Ringkasan kinerja",
+          "request": {
+            "method": "GET",
+            "description": "Percakapan, pesan, dan omzet pada rentang waktu, termasuk tren harian.\n\nScope: `analytics:read` (Lihat analitik). Batas khusus: 30 permintaan/menit.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/analytics/overview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analytics",
+                "overview"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "description": "Rentang hari ke belakang",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Funnel situs ke pembelian",
+          "request": {
+            "method": "GET",
+            "description": "Dari kunjungan sampai pesanan dibayar, dirinci per sumber.\n\nScope: `analytics:read` (Lihat analitik). Batas khusus: 30 permintaan/menit.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/analytics/funnel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analytics",
+                "funnel"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "description": "Rentang hari ke belakang",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Kinerja staf",
+          "request": {
+            "method": "GET",
+            "description": "Jumlah balasan, waktu respons pertama, penyelesaian, dan nilai penjualan per staf.\n\nScope: `analytics:read` (Lihat analitik). Batas khusus: 30 permintaan/menit.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/analytics/agents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analytics",
+                "agents"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "description": "Rentang hari ke belakang",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Analitik serah terima AI",
+          "request": {
+            "method": "GET",
+            "description": "Berapa kali AI menyerahkan ke manusia, alasannya, dan sentimen pelanggan.\n\nScope: `analytics:read` (Lihat analitik).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/analytics/handovers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "analytics",
+                "handovers"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "description": "Rentang hari ke belakang",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Alur",
+      "description": "Otomasi yang dijalankan manual",
+      "item": [
+        {
+          "name": "Daftar alur manual",
+          "request": {
+            "method": "GET",
+            "description": "Aturan otomasi berpemicu manual yang bisa dijalankan lewat API.\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workflows",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workflows"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Jalankan alur",
+          "request": {
+            "method": "POST",
+            "description": "Menjalankan alur manual pada sejumlah data (`record_ids`, sesuai `model` alur).\n\nScope: `events:write` (Kirim event pelacakan, tautan, dan picu alur manual). Batas khusus: 30 permintaan/menit.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/workflows/:id/trigger",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workflows",
+                ":id",
+                "trigger"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"record_ids\": [\n    \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Webhook",
+      "description": "Langganan event keluar",
+      "item": [
+        {
+          "name": "Daftar webhook",
+          "request": {
+            "method": "GET",
+            "description": "Webhook yang memakai format v1.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Daftarkan webhook",
+          "request": {
+            "method": "POST",
+            "description": "URL harus HTTPS dan bukan alamat jaringan internal. Simpan `secret`: hanya ditampilkan sekali.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/webhooks",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://erp.contoh.co.id/webhook/omni\",\n  \"events\": [\n    \"order.paid\",\n    \"message.received\"\n  ],\n  \"description\": \"Sinkron pesanan ke ERP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Ubah webhook",
+          "request": {
+            "method": "PATCH",
+            "description": "Mengaktifkan kembali webhook mengatur ulang hitungan kegagalannya.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/webhooks/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Hapus webhook",
+          "request": {
+            "method": "DELETE",
+            "description": "Menghapus webhook beserta riwayat pengirimannya.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ganti rahasia webhook",
+          "request": {
+            "method": "POST",
+            "description": "Rahasia lama langsung tidak berlaku.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks/:id/rotate-secret",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                ":id",
+                "rotate-secret"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kirim ping",
+          "request": {
+            "method": "POST",
+            "description": "Mengirim event `ping` satu kali. Lihat hasilnya di riwayat pengiriman.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman). Batas khusus: 20 permintaan/menit.",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks/:id/test",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                ":id",
+                "test"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Riwayat pengiriman",
+          "request": {
+            "method": "GET",
+            "description": "Kode respons, durasi, dan isi tiap pengiriman.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks/:id/deliveries",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                ":id",
+                "deliveries"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "event",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kirim ulang",
+          "request": {
+            "method": "POST",
+            "description": "Membuat pengiriman baru dengan isi dan `id` event yang sama.\n\nScope: `webhooks:manage` (Kelola webhook & riwayat pengiriman).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks/deliveries/:deliveryId/replay",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                "deliveries",
+                ":deliveryId",
+                "replay"
+              ],
+              "variable": [
+                {
+                  "key": "deliveryId",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Channel",
+      "description": "Nomor & kanal tersambung",
+      "item": [
+        {
+          "name": "Daftar channel",
+          "request": {
+            "method": "GET",
+            "description": "Semua channel yang dapat diakses pembuat API key, beserta status koneksi dan kemampuannya.\n\nScope: `channels:read` (Lihat channel & status koneksi).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/channels",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "channels"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "description": "Saring menurut jenis",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Detail channel",
+          "request": {
+            "method": "GET",
+            "description": "Satu channel beserta kemampuannya.\n\nScope: `channels:read` (Lihat channel & status koneksi).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/channels/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "channels",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Status koneksi channel",
+          "request": {
+            "method": "GET",
+            "description": "Status ringan untuk pemantauan berkala.\n\nScope: `channels:read` (Lihat channel & status koneksi).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/channels/:id/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "channels",
+                ":id",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kirim pesan masuk ke Channel Custom",
+          "request": {
+            "method": "POST",
+            "description": "Teruskan pesan pelanggan dari aplikasi Anda ke Channel Custom. Pesan diproses sama seperti channel lain (kontak, percakapan, otomasi, AI). Balasan staf dan AI Anda terima lewat webhook `message.sent`. `external_id` yang sama tidak diproses dua kali.\n\nScope: `channels:manage` (Kirim pesan masuk ke Channel Custom).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/channels/custom/:id/inbound",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "channels",
+                "custom",
+                ":id",
+                "inbound"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"external_id\": \"MSG-2026-0001\",\n  \"from\": {\n    \"identifier\": \"user-8812\",\n    \"name\": \"Budi Santoso\",\n    \"phone_e164\": \"+6281234567890\"\n  },\n  \"text\": \"Halo, apakah kopi arabika 1 kg masih ada?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Percakapan",
+      "description": "Status, penugasan, serah terima, dan catatan",
+      "item": [
+        {
+          "name": "Daftar percakapan",
+          "request": {
+            "method": "GET",
+            "description": "Urut dari aktivitas terbaru. Gunakan `updated_since` untuk sinkron bertahap: hanya percakapan yang punya pesan baru sejak waktu itu.\n\nScope: `conversations:read` (Lihat percakapan & catatan internal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "channel_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "contact_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "assignee_id",
+                  "value": "",
+                  "description": "ID staf, atau `none` untuk yang belum ditugaskan",
+                  "disabled": true
+                },
+                {
+                  "key": "label",
+                  "value": "",
+                  "description": "Nama tag kontak",
+                  "disabled": true
+                },
+                {
+                  "key": "unread",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "handled_by",
+                  "value": "",
+                  "description": "Siapa yang sedang menangani",
+                  "disabled": true
+                },
+                {
+                  "key": "ai_mode",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "updated_since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Detail percakapan",
+          "request": {
+            "method": "GET",
+            "description": "Satu percakapan beserta kontak, label, dan penanggung jawabnya.\n\nScope: `conversations:read` (Lihat percakapan & catatan internal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah percakapan",
+          "request": {
+            "method": "PATCH",
+            "description": "Ubah status, prioritas, atau label. `labels` mengganti seluruh label (tag kontak).\n\nScope: `conversations:write` (Ubah status, tugaskan, serahkan, dan catat).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"pending\",\n  \"priority\": \"high\",\n  \"labels\": [\n    \"Reseller\",\n    \"Butuh faktur\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Tugaskan percakapan",
+          "request": {
+            "method": "POST",
+            "description": "Tugaskan ke staf, atau kirim `null` untuk melepas penugasan.\n\nScope: `conversations:write` (Ubah status, tugaskan, serahkan, dan catat).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/assign",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "assign"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignee_id\": \"7f0c2a11-94b3-4b0e-8a55-0d9b6f1e2c33\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Serahkan dari AI ke manusia",
+          "request": {
+            "method": "POST",
+            "description": "AI berhenti membalas, percakapan ditugaskan ke staf atau tim, dan staf menerima kartu ringkasan internal. Ringkasan kebutuhan dan sentimen dilengkapi beberapa detik kemudian; hasil lengkap dikirim lewat webhook `conversation.handover_to_human`.\n\nScope: `conversations:write` (Ubah status, tugaskan, serahkan, dan catat).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/handover",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "handover"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason_code\": \"user_requested_human\",\n  \"reason_label\": \"Pelanggan minta bicara dengan bagian penjualan\",\n  \"metadata\": {\n    \"produk\": \"Seragam sekolah\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Selesaikan percakapan",
+          "request": {
+            "method": "POST",
+            "description": "Menandai percakapan selesai. Pesan pelanggan berikutnya membukanya kembali.\n\nScope: `conversations:write` (Ubah status, tugaskan, serahkan, dan catat).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/resolve",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "resolve"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah mode AI",
+          "request": {
+            "method": "POST",
+            "description": "`auto` = AI membalas sendiri, `copilot` = AI hanya memberi saran, `off` = tanpa AI. Mengaktifkan `auto` mengakhiri serah terima yang sedang berjalan.\n\nScope: `conversations:write` (Ubah status, tugaskan, serahkan, dan catat).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/ai-mode",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "ai-mode"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ai_mode\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Daftar catatan internal",
+          "request": {
+            "method": "GET",
+            "description": "Catatan staf dan sistem. Tidak pernah terlihat oleh pelanggan.\n\nScope: `conversations:read` (Lihat percakapan & catatan internal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/notes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "notes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tulis catatan internal",
+          "request": {
+            "method": "POST",
+            "description": "Menambah catatan yang hanya dilihat tim. Sebut rekan dengan @nama untuk memberi notifikasi.\n\nScope: `conversations:write` (Ubah status, tugaskan, serahkan, dan catat).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/notes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "notes"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Pelanggan minta dihubungi setelah jam 3 sore.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pesan",
+      "description": "Riwayat & pengiriman pesan",
+      "item": [
+        {
+          "name": "Riwayat pesan",
+          "request": {
+            "method": "GET",
+            "description": "Pesan pelanggan dan balasan, dari yang terbaru. Catatan internal tidak ikut (pakai `/notes`).\n\nScope: `messages:read` (Baca isi pesan).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/conversations/:id/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "conversations",
+                ":id",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "direction",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "external_message_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detail & status pesan",
+          "request": {
+            "method": "GET",
+            "description": "Status kirim terakhir beserta `external_message_id` dari channel.\n\nScope: `messages:read` (Baca isi pesan).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/messages/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kirim pesan",
+          "request": {
+            "method": "POST",
+            "description": "Teks, media, template, tombol, atau lokasi. Tujuan: `conversation_id`, atau `channel_id` + `phone_e164`. Pesan masuk antrean nomor pengirim dengan batas kecepatan yang sama seperti pengiriman dari aplikasi; pantau hasilnya lewat `GET /messages/{id}` atau webhook. Sertakan `Idempotency-Key` agar percobaan ulang tidak mengirim dua kali.\n\nScope: `messages:send` (Kirim pesan ke pelanggan).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"phone_e164\": \"+6281234567890\",\n  \"text\": \"Halo Pak Budi, pesanan ORD-2026-0042 senilai Rp318.000 sudah kami kirim.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kontak",
+      "description": "Data pelanggan",
+      "item": [
+        {
+          "name": "Daftar kontak",
+          "request": {
+            "method": "GET",
+            "description": "Cari dan saring kontak. Hanya kontak dalam cakupan data pembuat API key.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contacts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Nama, nomor, email, atau perusahaan",
+                  "disabled": true
+                },
+                {
+                  "key": "phone_e164",
+                  "value": "+6281234567890",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "email",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "external_id",
+                  "value": "CUST-0091",
+                  "description": "ID di sistem Anda (unik per workspace)",
+                  "disabled": true
+                },
+                {
+                  "key": "tag",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "created_since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Buat kontak",
+          "request": {
+            "method": "POST",
+            "description": "Isi minimal satu pengenal: `phone_e164`, `email`, atau `external_id`. Bila sudah ada, respons 409 menyertakan `contact_id`.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/contacts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"external_id\": \"CUST-0091\",\n  \"name\": \"Budi Santoso\",\n  \"phone_e164\": \"+6281234567890\",\n  \"email\": \"budi@contoh.co.id\",\n  \"company\": \"Toko Maju Jaya\",\n  \"tags\": [\n    \"Reseller\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Buat atau perbarui kontak",
+          "request": {
+            "method": "POST",
+            "description": "Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/contacts/upsert",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                "upsert"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_e164\": \"+6281234567890\",\n  \"name\": \"Budi Santoso\",\n  \"source\": \"form-web\",\n  \"custom_fields\": {\n    \"kota\": \"Bandung\"\n  },\n  \"consent\": \"opted_in\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Detail kontak",
+          "request": {
+            "method": "GET",
+            "description": "Satu kontak beserta tag, field kustom, dan tautan ke aplikasi (`deep_link`).\n\nScope: `contacts:read` (Lihat kontak & riwayatnya).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contacts/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah kontak",
+          "request": {
+            "method": "PATCH",
+            "description": "Hanya field yang dikirim yang berubah. `null` mengosongkan field.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/contacts/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"company\": \"PT Maju Jaya Abadi\",\n  \"custom_fields\": {\n    \"kota\": \"Cimahi\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Hapus kontak",
+          "request": {
+            "method": "DELETE",
+            "description": "Memindahkan kontak dan percakapannya ke Sampah; dapat dipulihkan dari aplikasi sampai masa retensi habis.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/contacts/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Permintaan penghapusan dari pelanggan\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Riwayat kontak",
+          "request": {
+            "method": "GET",
+            "description": "60 kejadian terbaru: pesan, tugas, pesanan, deal, dan catatan.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contacts/:id/timeline",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                ":id",
+                "timeline"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Relasi kontak",
+          "request": {
+            "method": "GET",
+            "description": "Keluarga atau orang terkait kontak ini.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contacts/:id/relationships",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                ":id",
+                "relationships"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tambah relasi",
+          "request": {
+            "method": "POST",
+            "description": "Hubungkan dengan kontak lain (`related_contact_id`) atau cukup isi nama.\n\nScope: `contacts:write` (Buat, ubah, dan hapus kontak).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/contacts/:id/relationships",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contacts",
+                ":id",
+                "relationships"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"relation\": \"pasangan\",\n  \"name\": \"Siti Aminah\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Definisi field kustom",
+          "request": {
+            "method": "GET",
+            "description": "Kunci dan jenis field yang boleh dipakai pada `custom_fields`.\n\nScope: `contacts:read` (Lihat kontak & riwayatnya).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/contact-fields",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "contact-fields"
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deal",
+      "description": "Pipeline penjualan",
+      "item": [
+        {
+          "name": "Daftar pipeline",
+          "request": {
+            "method": "GET",
+            "description": "Semua pipeline beserta tahapnya.\n\nScope: `deals:read` (Lihat pipeline & deal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/pipelines",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "pipelines"
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Tahap pipeline",
+          "request": {
+            "method": "GET",
+            "description": "Tahap satu pipeline, berurutan.\n\nScope: `deals:read` (Lihat pipeline & deal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/pipelines/:id/stages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "pipelines",
+                ":id",
+                "stages"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Daftar deal",
+          "request": {
+            "method": "GET",
+            "description": "Saring menurut status, tahap, kontak, atau `external_id`.\n\nScope: `deals:read` (Lihat pipeline & deal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/deals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "deals"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "pipeline_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "stage_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "contact_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "external_id",
+                  "value": "CUST-0091",
+                  "description": "ID di sistem Anda (unik per workspace)",
+                  "disabled": true
+                },
+                {
+                  "key": "updated_since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Buat deal",
+          "request": {
+            "method": "POST",
+            "description": "Buat deal untuk satu kontak pada tahap tertentu.\n\nScope: `deals:write` (Buat, ubah, dan pindahkan deal).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/deals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "deals"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"stage_id\": \"5a0d7b1e-2f43-4c1b-b0c7-88f1f2a9d001\",\n  \"title\": \"Pengadaan 50 seragam\",\n  \"value\": 7500000,\n  \"external_id\": \"OPP-771\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Detail deal",
+          "request": {
+            "method": "GET",
+            "description": "Satu deal.\n\nScope: `deals:read` (Lihat pipeline & deal).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/deals/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "deals",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah deal",
+          "request": {
+            "method": "PATCH",
+            "description": "Ubah judul, nilai, pemilik, atau `external_id`. Untuk memindahkan tahap gunakan `/move-stage`.\n\nScope: `deals:write` (Buat, ubah, dan pindahkan deal).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/deals/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "deals",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 8250000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pindahkan tahap deal",
+          "request": {
+            "method": "POST",
+            "description": "Tahap berjenis `won`/`lost` otomatis menutup deal dan mengirim webhook `deal.won`/`deal.lost`.\n\nScope: `deals:write` (Buat, ubah, dan pindahkan deal).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/deals/:id/move-stage",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "deals",
+                ":id",
+                "move-stage"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stage_id\": \"5a0d7b1e-2f43-4c1b-b0c7-88f1f2a9d001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tiket",
+      "description": "Keluhan & permintaan",
+      "item": [
+        {
+          "name": "Daftar tiket",
+          "request": {
+            "method": "GET",
+            "description": "Saring menurut status, prioritas, kontak, penanggung jawab, atau `external_id`.\n\nScope: `tickets:read` (Lihat tiket).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tickets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "priority",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "contact_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "assignee_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "external_id",
+                  "value": "CUST-0091",
+                  "description": "ID di sistem Anda (unik per workspace)",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Buat tiket",
+          "request": {
+            "method": "POST",
+            "description": "Kaitkan dengan percakapan atau kontak bila ada. Tenggat dihitung dari aturan SLA workspace.\n\nScope: `tickets:write` (Buat, ubah, dan selesaikan tiket).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tickets",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Barang diterima rusak\",\n  \"description\": \"Kardus penyok, 1 gelas pecah.\",\n  \"category\": \"komplain\",\n  \"priority\": \"high\",\n  \"external_id\": \"HD-5521\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Detail tiket",
+          "request": {
+            "method": "GET",
+            "description": "Satu tiket.\n\nScope: `tickets:read` (Lihat tiket).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tickets/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah tiket",
+          "request": {
+            "method": "PATCH",
+            "description": "Ubah status, prioritas, kategori, judul, atau penanggung jawab.\n\nScope: `tickets:write` (Buat, ubah, dan selesaikan tiket).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/tickets/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\",\n  \"priority\": \"urgent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Selesaikan tiket",
+          "request": {
+            "method": "POST",
+            "description": "Aman dipanggil ulang: tiket yang sudah selesai dikembalikan apa adanya.\n\nScope: `tickets:write` (Buat, ubah, dan selesaikan tiket).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/tickets/:id/resolve",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "tickets",
+                ":id",
+                "resolve"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pesanan",
+      "description": "Pesanan, pembayaran, dan ongkir",
+      "item": [
+        {
+          "name": "Daftar pesanan",
+          "request": {
+            "method": "GET",
+            "description": "Saring menurut status, kontak, nomor, atau `external_id`.\n\nScope: `orders:read` (Lihat pesanan & cek ongkir).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "contact_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "number",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "external_id",
+                  "value": "CUST-0091",
+                  "description": "ID di sistem Anda (unik per workspace)",
+                  "disabled": true
+                },
+                {
+                  "key": "updated_since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Buat pesanan",
+          "request": {
+            "method": "POST",
+            "description": "Item bisa merujuk produk (`product_id`/`variant_id`, harga dari katalog) atau ditulis bebas (`name` + `price`).\n\nScope: `orders:write` (Buat pesanan & konfirmasi pembayaran).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contact_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"items\": [\n    {\n      \"name\": \"Kopi Arabika 1 kg\",\n      \"price\": 150000,\n      \"quantity\": 2\n    }\n  ],\n  \"shipping\": 18000,\n  \"status\": \"confirmed\",\n  \"external_id\": \"SO-10021\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Detail pesanan",
+          "request": {
+            "method": "GET",
+            "description": "Satu pesanan beserta itemnya.\n\nScope: `orders:read` (Lihat pesanan & cek ongkir).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/orders/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah pesanan",
+          "request": {
+            "method": "PATCH",
+            "description": "Status mengikuti alur pesanan (mis. `confirmed` → `cancelled`). Diskon dan ongkir hanya bisa diubah saat draft. Untuk pembayaran gunakan `/confirm-payment`.\n\nScope: `orders:write` (Buat pesanan & konfirmasi pembayaran).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/orders/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"shipped\",\n  \"notes\": \"Resi JNE 0123456789\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Konfirmasi pembayaran",
+          "request": {
+            "method": "POST",
+            "description": "Menandai pesanan dibayar dan mengurangi stok. Aman dipanggil ulang: pesanan yang sudah dibayar dikembalikan apa adanya. Endpoint ini mencatat status, tidak memindahkan uang.\n\nScope: `orders:write` (Buat pesanan & konfirmasi pembayaran).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/orders/:id/confirm-payment",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders",
+                ":id",
+                "confirm-payment"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cek ongkir",
+          "request": {
+            "method": "POST",
+            "description": "Tarif dari asal pengiriman toko ke tujuan. Tujuan ditulis bebas (kelurahan/kecamatan/kota/kode pos) atau memakai `destination_id`.\n\nScope: `orders:read` (Lihat pesanan & cek ongkir). Batas khusus: 30 permintaan/menit.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/shipping/quote",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "shipping",
+                "quote"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destination\": \"Coblong, Bandung\",\n  \"weight_gram\": 3000,\n  \"couriers\": [\n    \"jne\",\n    \"sicepat\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Broadcast",
+      "description": "Template & pesan massal",
+      "item": [
+        {
+          "name": "Daftar template WhatsApp",
+          "request": {
+            "method": "GET",
+            "description": "Template resmi WhatsApp Cloud API yang sudah disinkronkan.\n\nScope: `broadcasts:read` (Lihat template & hasil broadcast).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "templates"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "channel_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Daftar broadcast",
+          "request": {
+            "method": "GET",
+            "description": "Broadcast terbaru lebih dulu.\n\nScope: `broadcasts:read` (Lihat template & hasil broadcast).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/broadcasts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Buat broadcast (draft)",
+          "request": {
+            "method": "POST",
+            "description": "Selalu dibuat sebagai draft; kirim lewat `/schedule`. Aturan persetujuan, jam tenang, jeda, dan batas harian sama dengan aplikasi.\n\nScope: `broadcasts:write` (Buat, jadwalkan, dan batalkan broadcast).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/broadcasts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Promo Akhir Tahun\",\n  \"channel_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"text\": \"Halo {{nama}}, ada diskon 20% sampai 31 Desember.\",\n  \"audience\": {\n    \"type\": \"recipients\",\n    \"recipients\": [\n      {\n        \"phone_e164\": \"+6281234567890\",\n        \"name\": \"Budi Santoso\"\n      }\n    ],\n    \"consent_attestation\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Detail broadcast",
+          "request": {
+            "method": "GET",
+            "description": "Satu broadcast.\n\nScope: `broadcasts:read` (Lihat template & hasil broadcast).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/broadcasts/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hasil broadcast",
+          "request": {
+            "method": "GET",
+            "description": "Jumlah penerima menurut status kirim.\n\nScope: `broadcasts:read` (Lihat template & hasil broadcast).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/broadcasts/:id/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts",
+                ":id",
+                "stats"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Penerima broadcast",
+          "request": {
+            "method": "GET",
+            "description": "Status tiap penerima.\n\nScope: `broadcasts:read` (Lihat template & hasil broadcast).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/broadcasts/:id/recipients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts",
+                ":id",
+                "recipients"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Jadwalkan broadcast",
+          "request": {
+            "method": "POST",
+            "description": "Kosongkan `scheduled_at` untuk mengirim sekarang.\n\nScope: `broadcasts:write` (Buat, jadwalkan, dan batalkan broadcast).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/broadcasts/:id/schedule",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts",
+                ":id",
+                "schedule"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_at\": \"2026-12-24T09:00:00+07:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Batalkan broadcast",
+          "request": {
+            "method": "POST",
+            "description": "Pesan yang sudah terkirim tidak ditarik; sisanya tidak dikirim.\n\nScope: `broadcasts:write` (Buat, jadwalkan, dan batalkan broadcast).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/broadcasts/:id/cancel",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "broadcasts",
+                ":id",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI",
+      "description": "Agen, pengetahuan, evaluasi, dan riwayat serah terima",
+      "item": [
+        {
+          "name": "Daftar agen AI",
+          "request": {
+            "method": "GET",
+            "description": "Agen AI spesialis, urut prioritas.\n\nScope: `ai:read` (Lihat agen AI, pengetahuan, evaluasi, dan serah terima).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ai/agents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "agents"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Detail agen AI",
+          "request": {
+            "method": "GET",
+            "description": "Satu agen AI beserta instruksinya.\n\nScope: `ai:read` (Lihat agen AI, pengetahuan, evaluasi, dan serah terima).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ai/agents/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "agents",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ubah agen AI",
+          "request": {
+            "method": "PATCH",
+            "description": "Hanya field yang dikirim yang berubah. Berlaku pada balasan AI berikutnya.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ai/agents/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "agents",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instructions\": \"Tawarkan gratis ongkir untuk pembelian di atas Rp500.000.\",\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Daftar pengetahuan AI",
+          "request": {
+            "method": "GET",
+            "description": "Dokumen yang menjadi rujukan jawaban AI.\n\nScope: `ai:read` (Lihat agen AI, pengetahuan, evaluasi, dan serah terima).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ai/kb",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "kb"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "description": "Cari judul",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Tambah pengetahuan",
+          "request": {
+            "method": "POST",
+            "description": "Tersimpan sebagai draft. Isi `publish: true` agar langsung dipakai AI.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ai/kb",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "kb"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"faq\",\n  \"title\": \"Jam operasional toko\",\n  \"body\": \"Kami buka Senin–Sabtu pukul 08.00–17.00 WIB.\",\n  \"publish\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Ubah pengetahuan",
+          "request": {
+            "method": "PATCH",
+            "description": "Perubahan isi kembali menjadi draft; versi terbit lama tetap dipakai AI sampai diterbitkan lagi (`publish: true`).\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ai/kb/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "kb",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Kami buka setiap hari pukul 08.00–20.00 WIB.\",\n  \"publish\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Hapus pengetahuan",
+          "request": {
+            "method": "DELETE",
+            "description": "Menghapus permanen dokumen dan indeksnya.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ai/kb/:id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "kb",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bangun ulang indeks pengetahuan",
+          "request": {
+            "method": "POST",
+            "description": "Berjalan di latar belakang. Kosongkan `document_ids` untuk semua dokumen terbit.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba). Batas khusus: 2 permintaan/menit.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ai/kb/reindex",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "kb",
+                "reindex"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Uji jawaban AI",
+          "request": {
+            "method": "POST",
+            "description": "Satu-satunya endpoint yang memanggil model AI, dan memakai kuota sumber AI Anda. Tidak mengirim apa pun ke pelanggan. Pakai `simulation_id` untuk melanjutkan percakapan uji.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba). Batas khusus: 20 permintaan/menit.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ai/playground",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "playground"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Kak, kirim ke Bandung berapa hari?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Daftar evaluasi balasan AI",
+          "request": {
+            "method": "GET",
+            "description": "Penilaian staf atas balasan AI.\n\nScope: `ai:read` (Lihat agen AI, pengetahuan, evaluasi, dan serah terima).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ai/evaluations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "evaluations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "rating",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Nilai balasan AI",
+          "request": {
+            "method": "POST",
+            "description": "Menilai satu balasan AI. Menilai pesan yang sama lagi memperbarui penilaian sebelumnya.\n\nScope: `ai:manage` (Ubah agen & pengetahuan AI, jalankan uji coba).",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/ai/evaluations",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "evaluations"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_id\": \"0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10\",\n  \"rating\": \"down\",\n  \"reason\": \"salah_fakta\",\n  \"correction\": \"Garansi resmi 12 bulan.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Riwayat serah terima ke manusia",
+          "request": {
+            "method": "GET",
+            "description": "Alasan, kebutuhan, status terakhir, dan sentimen setiap serah terima.\n\nScope: `ai:read` (Lihat agen AI, pengetahuan, evaluasi, dan serah terima).",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ai/handovers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "ai",
+                "handovers"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Halaman, mulai dari 1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "25",
+                  "description": "Jumlah data per halaman (maks. 100)",
+                  "disabled": true
+                },
+                {
+                  "key": "conversation_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "reason_code",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to_agent_id",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "",
+                  "description": "true = AI masih berhenti",
+                  "disabled": true
+                },
+                {
+                  "key": "since",
+                  "value": "",
+                  "description": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

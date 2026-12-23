@@ -33,7 +33,7 @@ export const CAPABILITY_GUIDE: Record<Capability, { meaning: string; to: string;
   retention: { meaning: 'Data lama bisa dihapus ke Sampah / dibersihkan otomatis sesuai masa simpan.', to: '/settings/trash', toLabel: 'Buka Sampah & retensi' },
   dataScope: { meaning: 'Data hanya terlihat sesuai cakupan peran (milik sendiri/divisi/semua) dan bisa disamarkan.', to: '/settings/roles', toLabel: 'Buka Peran & izin' },
   config: { meaning: 'Angka/aturan fitur bisa diubah dari menu Konfigurasi tanpa menyentuh kode.', to: '/settings/config', toLabel: 'Buka Konfigurasi' },
-  publicApi: { meaning: 'Fitur bisa diakses sistem eksternal lewat API key / webhook.', to: '/settings/integrations', toLabel: 'Buka Integrasi & API' },
+  publicApi: { meaning: 'Fitur bisa diakses sistem eksternal lewat API key / webhook.', to: '/settings/integrations', toLabel: 'Buka Developer' },
 };
 
 export type CapState = { s: 'yes' | 'na' | 'gap'; note: string; evidence?: [file: string, pattern: string] };
@@ -256,15 +256,15 @@ export const FEATURES: FeatureDef[] = [
     caps: { audit: AUDIT('wa-session.ts'), notifications: NOTIF('channel.disconnected'), config: yes('mode sinkron label', 'packages/shared/src/settings.ts', "group: 'walabel'") },
   },
   {
-    id: 'developers', label: 'Integrasi, API & link WhatsApp', kind: 'module', adr: '0017', perms: ['developers', 'marketing'], routes: ['integrations.ts', 'public-api.ts'],
+    id: 'developers', label: 'Integrasi, API & link WhatsApp', kind: 'module', adr: '0017', perms: ['developers', 'marketing'], routes: ['integrations.ts', 'public-api.ts', 'public-api-v1.ts'],
     publicRoutes: {
       'GET /widget/:id.js': 'skrip widget publik statis',
       ...Object.fromEntries(
         ['GET /me', 'GET /channels', 'POST /messages', 'GET /messages/:id', 'GET /contacts', 'GET /contacts/:id', 'POST /contacts', 'PATCH /contacts/:id', 'GET /conversations', 'GET /conversations/:id/messages', 'POST /broadcasts', 'GET /broadcasts/:id', 'POST /otp', 'POST /numbers/check', 'GET /groups', 'POST /groups/messages', 'GET /webhooks', 'POST /webhooks', 'DELETE /webhooks/:id', 'GET /openapi.json', 'GET /deals', 'GET /tasks', 'GET /orders', 'GET /bookings', 'GET /tickets'].map((r) => [r, 'API key (Bearer) per workspace + kuota; bukan sesi staf']),
       ),
     },
-    pages: ['Integrations.tsx'], menu: [{ to: '/settings/links', perm: 'marketing.manage' }, { to: '/settings/integrations', perm: 'developers.manage' }],
-    tables: ['api_keys', 'api_request_log', 'webhooks', 'webhook_deliveries', 'wa_links', 'workspace_integrations'],
+    pages: ['Developer.tsx', 'Integrations.tsx'], menu: [{ to: '/settings/links', perm: 'marketing.manage' }, { to: '/settings/integrations', perm: 'developers.manage' }],
+    tables: ['api_keys', 'api_request_log', 'webhooks', 'webhook_deliveries', 'webhook_events', 'wa_links', 'workspace_integrations'],
     caps: { audit: AUDIT('integrations.ts'), notifications: N('belum ada peristiwa notifikasi'), config: yes('kuota API publik', 'packages/shared/src/settings.ts', "group: 'api'") },
   },
   {

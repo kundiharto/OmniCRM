@@ -344,6 +344,20 @@
       "when": 1797928526644,
       "tag": "0048_whatsapp_business",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797985209552,
+      "tag": "0049_api_v1_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797985301252,
+      "tag": "0050_api_v1_triggers",
+      "breakpoints": true
     }
   ]
 }

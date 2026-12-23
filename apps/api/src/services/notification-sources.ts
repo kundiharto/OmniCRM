@@ -115,7 +115,8 @@ const handlers: Record<string, (e: OutboxRow, actor: string | null) => Promise<u
     const base = { workspaceId: c.workspaceId, conversationId: c.id, contactId: c.contactId, channelId: c.channelId, link: `/inbox/${c.id}`, actorId: by };
     // Sudah ada yang menangani → "belum ditugaskan" tidak relevan lagi bagi siapa pun
     await markRead(and(eq(notifications.conversationId, c.id), eq(notifications.type, 'message.unassigned')));
-    await notify({
+    // Serah terima AI sudah mengirim notifikasi khusus beserta alasannya (ADR-0049)
+    if (log_?.reason !== 'ai_handover') await notify({
       ...base,
       type: 'conversation.assigned',
       userIds: [c.assigneeId],

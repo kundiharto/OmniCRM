@@ -136,7 +136,7 @@ export const MENU_PAGES: SearchEntry[] = [
   P({ to: '/settings/health', title: 'Kesehatan izin', path: SET, description: 'Pemeriksaan otomatis kelengkapan izin, rute, dan integrasi setiap fitur.', keywords: 'health, diagnosa, pemeriksaan sistem, cek izin, status sistem', perm: 'system.health' }),
   P({ to: '/settings/commerce', title: 'Ongkir & QRIS', path: SET, description: 'Kredensial dan pengaturan ongkos kirim (RajaOngkir) serta pembayaran QRIS untuk pesanan.', keywords: 'ongkir, pengiriman, kurir, shipping, rajaongkir, qris, pembayaran, bayar, ekspedisi, jne, tarif kirim', perm: 'developers.manage' }),
   P({ to: '/settings/ads', title: 'Integrasi iklan', path: SET, description: 'Hubungkan akun iklan (Meta, Google) untuk menghitung ROAS dan biaya per prospek.', keywords: 'ads, facebook ads, meta, google ads, roas, pixel, capi, konversi', perm: 'developers.manage' }),
-  P({ to: '/settings/integrations', title: 'Integrasi & API', path: SET, description: 'Kunci API, webhook keluar, dan dokumentasi API publik untuk sistem eksternal.', keywords: 'api key, token, webhook, developer, rest, kunci api, otp api', perm: 'developers.manage' }),
+  P({ to: '/settings/integrations', title: 'Developer', path: SET, description: 'Kunci API, webhook keluar, riwayat pengiriman, dan dokumentasi API publik untuk sistem eksternal.', keywords: 'integrasi & api, api key, token, webhook, rest, kunci api, otp api, erp, openapi, postman', perm: 'developers.manage' }),
 ];
 
 interface ActionDef { to: string; title: string; path: string[]; description: string; keywords?: string; perm: Permission | Permission[] }
@@ -161,7 +161,8 @@ export const MENU_ACTIONS: SearchEntry[] = [
   A({ to: '/automation/forms?do=new-form', title: 'Buat formulir layanan', path: ['Otomasi', 'Formulir'], description: 'Tambah formulir layanan baru untuk pelanggan.', keywords: 'form baru', perm: 'automation.manage' }),
   A({ to: '/ai/knowledge?do=new-doc', title: 'Tambah dokumen pengetahuan AI', path: ['AI', 'Pengetahuan'], description: 'Tambah dokumen/FAQ yang dibaca AI.', keywords: 'faq baru, unggah dokumen, knowledge baru', perm: 'ai.knowledge' }),
   A({ to: '/settings/fields?do=new-field', title: 'Tambah field kontak', path: ['Pengaturan', 'Field kontak'], description: 'Buat kolom kustom baru untuk kontak.', keywords: 'kolom kontak baru, custom field baru', perm: 'contacts.fields' }),
-  A({ to: '/settings/integrations?do=new-api-key', title: 'Buat kunci API', path: ['Pengaturan', 'Integrasi & API'], description: 'Terbitkan kunci API baru untuk sistem eksternal.', keywords: 'api key baru, token baru', perm: 'developers.manage' }),
+  A({ to: '/settings/integrations?do=new-api-key', title: 'Buat kunci API', path: ['Pengaturan', 'Developer'], description: 'Terbitkan kunci API baru untuk sistem eksternal.', keywords: 'api key baru, token baru', perm: 'developers.manage' }),
+  A({ to: '/settings/integrations?do=new-webhook', title: 'Tambah webhook', path: ['Pengaturan', 'Developer'], description: 'Kirim event ke aplikasi Anda saat ada pesan, pesanan, atau serah terima.', keywords: 'webhook baru, event keluar, notifikasi sistem', perm: 'developers.manage' }),
   A({ to: '/settings/channels?do=add-channel', title: 'Tambah channel', path: ['Pengaturan', 'Channel'], description: 'Hubungkan channel pesan baru.', keywords: 'hubungkan whatsapp, channel baru, nomor baru', perm: 'channels.configure' }),
 ];
 

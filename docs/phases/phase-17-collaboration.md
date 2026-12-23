@@ -13,6 +13,7 @@
 - **Collision detection** (Fase 1) tetap: siapa melihat/mengetik.
 - **@mention** di catatan internal: `@nama` (nama depan/email) atau `@tim` → notifikasi in-app dengan tautan ke pesan.
 - **Warm handover**: transfer manual, eskalasi AI→manusia, atau auto-reassign → catatan "🤝 Handover" berisi *Kebutuhan · Status · Sentimen* (AI `summarize`; tanpa AI → ringkasan dari pesan terakhir).
+  - **Sejak ADR-0049**, eskalasi AI→manusia lewat `services/handover.ts`: aturan menentukan kode alasan → AI berhenti (`released_at` kosong) → staf ditentukan → pil `🤖→👤 Diserahkan ke manusia: …` dan kartu ringkasan → notifikasi staf → webhook `conversation.handover_to_human`. Memilih Auto-Pilot lagi melepas serah terima. Kode alasan ada di `packages/shared/src/handover.ts`, riwayatnya di `GET /api/v1/ai/handovers`.
 - **Bisikan supervisor**: mode 🤫 di composer, hanya terlihat oleh staf tujuan & manajer (difilter di API & realtime), tidak pernah ke channel.
 
 ## SLA, prioritas, snooze

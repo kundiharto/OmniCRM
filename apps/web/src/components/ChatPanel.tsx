@@ -1,7 +1,7 @@
 import { NewTicketModal } from '../pages/Tickets';
 import { AiFeedbackButtons } from './AiFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShoppingCart, AlarmClock, AlertCircle, Archive, ArrowLeft, Bot, Check, CheckCheck, CheckCircle2, Clock, Copy, Download, Eraser, Eye, FileText, Forward, Info, LifeBuoy, ListPlus, Lock, MapPin, MoreHorizontal, PanelRightClose, Pencil, Pin, Reply, RotateCcw, SmilePlus, Star, Trash2 } from 'lucide-react';
+import { ShoppingCart, AlarmClock, AlertCircle, Archive, ArrowLeft, Bot, Check, CheckCheck, CheckCircle2, Clock, Copy, Download, Eraser, Eye, FileText, Forward, Info, LifeBuoy, ListPlus, Lock, MapPin, MoreHorizontal, PanelRightClose, Pencil, Pin, Reply, RotateCcw, SmilePlus, Star, Trash2, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { menuItem, Popover, useElementWidth } from './layout';
 import { TaskModal } from './TaskModals';
@@ -18,6 +18,7 @@ import { getSocket } from '../lib/realtime';
 import { toastError, useUi } from '../lib/store';
 import { Composer } from './Composer';
 import { CopilotBar } from './CopilotBar';
+import { HandoverCardView, HandoverModal, HandoverPill, handoverCardOf, isHandoverPill } from './Handover';
 import { Avatar, ChannelBadge, Modal } from './ui';
 
 const AI_MODES: { id: AiMode; label: string }[] = [
@@ -169,7 +170,7 @@ export function ChatPanel({
                   </span>
                 </div>
               )}
-              {m.kind === 'event' ? <EventLine m={m} /> : <MessageBubble m={m} me={me} conversation={conversation} />}
+              {m.kind === 'event' ? <EventLine m={m} /> : isHandoverPill(m) ? <HandoverPill m={m} /> : handoverCardOf(m) ? <HandoverCardView m={m} me={me} conversation={conversation} /> : <MessageBubble m={m} me={me} conversation={conversation} />}
             </Fragment>
           );
         })}
@@ -207,6 +208,7 @@ function ChatHeader({
   const [ref, width] = useElementWidth<HTMLElement>();
   const [waInfo, setWaInfo] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
   const tickets = useQuery({ queryKey: ['conv-tickets', conversation.id], queryFn: () => api<{ id: string; number: string; status: string }[]>(`/conversations/${conversation.id}/tickets`), enabled: can(me, 'tickets.view'), staleTime: 30_000 });
   const openTickets = tickets.data?.filter((t) => t.status !== 'resolved' && t.status !== 'closed') ?? [];
@@ -323,6 +325,11 @@ function ChatHeader({
                 <SnoozeItems conversation={conversation} close={close} />
               </div>
             )}
+            {canUpdate && conversation.aiMode === 'auto' && !conversation.meta?.isGroup && (
+              <button className={menuItem} onClick={() => (setHandoverOpen(true), close())}>
+                <UserRound size={14} /> Serahkan ke manusia
+              </button>
+            )}
             {can(me, 'tasks.create') && (
               <button className={menuItem} onClick={() => (setTaskOpen(true), close())}>
                 <ListPlus size={14} /> Buat tugas
@@ -349,6 +356,7 @@ function ChatHeader({
           </>
         )}
       </Popover>
+      {handoverOpen && <HandoverModal me={me} conversation={conversation} onClose={() => setHandoverOpen(false)} />}
       {waInfo && <WaInfoModal conversation={conversation} onClose={() => setWaInfo(false)} />}
       {taskOpen && <TaskModal defaults={{ contactId: conversation.contact.id, contactName: displayName(conversation.contact), conversationId: conversation.id, type: 'followup' }} onClose={() => setTaskOpen(false)} />}
     </header>
@@ -550,20 +558,15 @@ function MessageBubble({ m, me, conversation }: { m: Message; me: Me; conversati
   const note = m.isPrivateNote;
   const bubble = (m.meta as { whisper?: boolean }).whisper
     ? 'bg-violet-50 text-violet-950 ring-1 ring-violet-200'
-    : (m.meta as { handoverSummary?: unknown }).handoverSummary
-      ? 'bg-sky-50 text-sky-950 ring-1 ring-sky-200'
-      : note
+    : note
     ? 'bg-amber-50 text-amber-950 ring-1 ring-amber-200'
     : out
       ? 'bg-indigo-50 text-slate-900 ring-1 ring-indigo-100'
       : 'bg-white text-slate-900 ring-1 ring-slate-200';
   const whisper = (m.meta as { whisper?: boolean; whisperToName?: string }).whisper ? (m.meta as { whisperToName?: string }) : null;
-  const handover = (m.meta as { handoverSummary?: { need: string; status: string; sentiment: string; by: string } }).handoverSummary;
   const author = whisper
     ? `🤫 Bisikan ${m.senderName ?? 'Supervisor'} → ${whisper.whisperToName ?? 'staf'} (tidak terlihat pelanggan)`
-    : handover
-      ? `🤝 Ringkasan handover ${handover.by === 'ai' ? '· AI' : ''}`
-      : note
+    : note
     ? `Catatan internal · ${m.senderName ?? 'Tim'}`
     : out
       ? m.senderType === 'external'

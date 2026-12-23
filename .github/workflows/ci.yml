@@ -59,6 +59,7 @@ jobs:
         run: |
           sed -e "s#^STORAGE_DIR=.*#STORAGE_DIR=$RUNNER_TEMP/uploads#" \
               -e "s#^APP_ENCRYPTION_KEY=.*#APP_ENCRYPTION_KEY=$(openssl rand -base64 32)#" \
+              -e "s#^\# WEBHOOK_EGRESS_MODE=.*#WEBHOOK_EGRESS_MODE=open#" \
               -e "s#^SEED_ADMIN_PASSWORD=.*#SEED_ADMIN_PASSWORD=$(openssl rand -hex 16)#" .env.example > .env
           mkdir -p "$RUNNER_TEMP/uploads"
       - run: npm run db:migrate

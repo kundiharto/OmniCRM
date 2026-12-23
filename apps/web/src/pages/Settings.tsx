@@ -16,7 +16,8 @@ import { ConfigSettingsTab } from './ConfigSettings';
 import { BusinessAddressTab } from './org/BusinessAddress';
 import { UsersTab } from './org/Users';
 import { AddChannelModal, ChannelSetupModal } from '../components/ChannelConfig';
-import { IntegrationsTab, LinksTab } from './Integrations';
+import { LinksTab } from './Integrations';
+import { DeveloperTab } from './Developer';
 import { CommerceSettingsTab } from './CommerceSettings';
 import { AdsSettingsTab } from './AdsSettings';
 import { WhatsAppManageTab } from './WhatsAppManage';
@@ -147,7 +148,7 @@ export function SettingsPage({ me }: { me: Me }) {
         )}
         {can(me, 'developers.manage') && (
           <NavLink to="/settings/integrations" className={tab}>
-            <Code2 size={16} /> Integrasi & API
+            <Code2 size={16} /> Developer
           </NavLink>
         )}
       </aside>
@@ -179,7 +180,7 @@ export function SettingsPage({ me }: { me: Me }) {
             <Route path="audit" element={<Gate me={me} to="/settings/audit"><AuditTab /></Gate>} />
             <Route path="commerce" element={<Gate me={me} to="/settings/commerce"><CommerceSettingsTab /></Gate>} />
             <Route path="ads" element={<Gate me={me} to="/settings/ads"><AdsSettingsTab /></Gate>} />
-            <Route path="integrations" element={<Gate me={me} to="/settings/integrations"><IntegrationsTab /></Gate>} />
+            <Route path="integrations" element={<Gate me={me} to="/settings/integrations"><DeveloperTab /></Gate>} />
           </Routes>
         </div>
       </div>
@@ -360,7 +361,7 @@ function ChannelCard({ channel: c, me, focused }: { channel: Channel; me: Me; fo
   const isAdmin = can(me, 'channels.configure');
   const linkTarget = useSearchParams()[0].get('id') === c.id;
   useDeepLink('link-wa', () => isAdmin && setWaModal('link'), linkTarget);
-  const adapterType = !['wa_baileys', 'simulator', 'web'].includes(c.type);
+  const adapterType = !['wa_baileys', 'simulator', 'web', 'custom'].includes(c.type);
   const [chatOpen, setChatOpen] = useState(false);
   const st = STATUS[c.connStatus] ?? STATUS.disconnected!;
 
@@ -412,7 +413,7 @@ function ChannelCard({ channel: c, me, focused }: { channel: Channel; me: Me; fo
             <h3 className="font-semibold">{c.name}</h3>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
           </div>
-          <p className="text-sm text-slate-500">{c.displayIdentifier ?? (c.type === 'simulator' ? 'Channel uji coba' : 'Belum terhubung')}</p>
+          <p className="text-sm text-slate-500">{c.displayIdentifier ?? (c.type === 'simulator' ? 'Channel uji coba' : c.type === 'custom' ? 'Lewat API /api/v1' : 'Belum terhubung')}</p>
           {c.connDetail && <p className="mt-1 text-xs text-slate-500"><LinkedText text={c.connDetail} /></p>}
         </div>
         <div className="flex flex-wrap justify-end gap-2 max-sm:w-full">

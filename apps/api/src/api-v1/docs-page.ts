@@ -1,0 +1,65 @@
+/** Penampil dokumentasi interaktif `/docs/api`: satu halaman mandiri tanpa CDN/dependensi, membaca openapi.json. */
+export const DOCS_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
+export const DOCS_HTML = `<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Omni CRM · Dokumentasi API</title><link rel="stylesheet" href="/docs/api/app.css"></head>
+<body><header><div><strong>Omni CRM API</strong> <span id="ver"></span></div>
+<div class="key"><label for="key">API key</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="omni_live_…"><span id="keyState" class="muted">Hanya disimpan di tab ini</span></div>
+<nav><a href="/api/v1/openapi.json" download="openapi.json">OpenAPI</a><a href="/docs/api/postman.json" download="omni-postman.json">Postman</a></nav></header>
+<div class="wrap"><aside><input id="q" type="search" placeholder="Cari endpoint…" aria-label="Cari endpoint"><div id="menu"></div></aside><main id="main"><p class="muted">Memuat dokumentasi…</p></main></div>
+<script src="/docs/api/app.js"></script></body></html>`;
+
+export const DOCS_CSS = `:root{--bg:#fff;--fg:#0f172a;--mut:#64748b;--line:#e2e8f0;--soft:#f8fafc;--acc:#4f46e5;--code:#0f172a;--codefg:#e2e8f0}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1120;--fg:#e2e8f0;--mut:#94a3b8;--line:#1e293b;--soft:#111827;--acc:#818cf8;--code:#020617}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 system-ui,sans-serif;background:var(--bg);color:var(--fg)}a{color:var(--acc)}.muted{color:var(--mut);font-size:12px}
+header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--line)}header nav{display:flex;gap:14px}.key{display:flex;gap:8px;align-items:center}
+input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}.key input{width:230px}textarea,pre,code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}textarea{min-height:150px;resize:vertical}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}.wrap{display:grid;grid-template-columns:290px minmax(0,1fr)}aside{position:sticky;top:56px;height:calc(100vh - 56px);overflow:auto;padding:16px;border-right:1px solid var(--line)}
+aside h3{margin:18px 0 4px;font-size:12px;color:var(--mut)}aside a{display:flex;gap:8px;align-items:center;padding:5px 8px;border-radius:6px;color:inherit;text-decoration:none}aside a:hover,aside a.on{background:var(--soft)}
+main{padding:24px 32px 80px;max-width:1000px}h1{font-size:24px;line-height:1.3;margin:0 0 8px}h2{font-size:16px;margin:28px 0 8px}.path{display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}
+.m{flex:none;font:700 10.5px ui-monospace,monospace;border-radius:5px;padding:2px 6px;color:#fff}.GET{background:#0369a1}.POST{background:#047857}.PATCH{background:#b45309}.PUT{background:#b45309}.DELETE{background:#b91c1c}.HOOK{background:#6d28d9}
+pre{background:var(--code);color:var(--codefg);padding:14px;border-radius:10px;overflow:auto;max-height:460px;margin:0}code{background:var(--soft);border-radius:4px;padding:1px 5px}pre code{background:none;padding:0}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--mut)}td p{margin:0}.req{color:#dc2626}
+.try{border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:8px}.row{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:8px}button{font:600 13px system-ui;cursor:pointer;border:0;border-radius:8px;padding:9px 16px;background:#4f46e5;color:#fff}button:disabled{opacity:.6;cursor:wait}button.sec{background:var(--soft);color:var(--fg);border:1px solid var(--line);padding:5px 10px}
+.warn{background:#fef3c7;color:#78350f;border-radius:8px;padding:8px 12px;margin:0 0 12px}.bar{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}aside{position:static;height:auto;max-height:260px;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}.row{grid-template-columns:1fr}.key input{width:180px}}`;
+
+export const DOCS_JS = `(async function(){
+var $=function(s){return document.querySelector(s)};
+function h(tag,attrs){var e=document.createElement(tag);for(var k in attrs||{}){if(k==='text')e.textContent=attrs[k];else if(k==='on')e.addEventListener(attrs.on[0],attrs.on[1]);else if(attrs[k]!=null&&attrs[k]!==false)e.setAttribute(k,attrs[k])}for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c!=null)e.append(c)}return e}
+function md(t){var f=document.createDocumentFragment();String(t||'').split(/\\n\\n/).forEach(function(p){var list=/^- /.test(p),box=h(list?'ul':'p');(list?p.split('\\n'):[p]).forEach(function(l){var into=list?h('li'):box;l.replace(/^- /,'').split(/(\`[^\`]+\`|\\*\\*[^*]+\\*\\*)/).forEach(function(x){if(x[0]==='\`')into.append(h('code',{text:x.slice(1,-1)}));else if(x.slice(0,2)==='**')into.append(h('strong',{text:x.slice(2,-2)}));else into.append(x)});if(list)box.append(into)});f.append(box)});return f}
+var spec;try{spec=await(await fetch('/api/v1/openapi.json')).json()}catch(e){$('#main').textContent='Dokumentasi gagal dimuat. Muat ulang halaman ini.';return}
+$('#ver').textContent='v'+spec.info.version;
+var key=$('#key');key.value=sessionStorage.getItem('omni_api_key')||'';key.addEventListener('input',function(){sessionStorage.setItem('omni_api_key',key.value.trim());$('#keyState').textContent=key.value?'Tersimpan untuk tab ini':'Hanya disimpan di tab ini'});
+var ops=[];Object.keys(spec.paths).forEach(function(p){Object.keys(spec.paths[p]).forEach(function(m){ops.push({id:spec.paths[p][m].operationId,m:m.toUpperCase(),p:p,o:spec.paths[p][m]})})});
+Object.keys(spec.webhooks).forEach(function(w){ops.push({id:'event-'+w,m:'HOOK',p:w,hook:1,o:spec.webhooks[w].post})});
+function ref(s){return s&&s.$ref?s.$ref.slice(2).split('/').reduce(function(a,k){return a[k]},spec):s}
+function type(s){var n=s&&s.$ref&&s.$ref.split('/').pop();if(n)return n;if(!s)return'';if(s.enum)return s.enum.map(function(x){return'"'+x+'"'}).join(' | ');if(s.const)return'"'+s.const+'"';var u=s.anyOf||s.oneOf;if(u)return u.map(type).join(' | ');if(s.type==='array')return type(s.items)+'[]';return(s.type||'apa saja')+(s.format?' ('+s.format+')':'')}
+function fields(s,pre,out,req){s=ref(s)||{};var u=s.anyOf||s.oneOf;if(u&&!s.properties)s=ref(u.find(function(x){return x.type!=='null'}))||{};Object.keys(s.properties||{}).forEach(function(k){var f=s.properties[k],name=pre+k;out.push([name,type(f),req&&(s.required||[]).indexOf(k)>=0,f.description||'']);var inner=f.type==='array'?f.items:f;if(inner&&!inner.$ref&&(inner.properties||(inner.anyOf||[]).some(function(x){return x.properties})))fields(inner,name+(f.type==='array'?'[].':'.'),out,req)});return out}
+function table(rows,withReq){var tb=h('tbody');rows.forEach(function(r){var c=h('td',{},h('code',{text:r[0]}));if(withReq&&r[2])c.append(' ',h('span',{class:'req',text:'wajib'}));tb.append(h('tr',{},c,h('td',{class:'muted',text:r[1]}),h('td',{},md(r[3]))))});return h('div',{class:'tbl'},h('table',{},h('thead',{},h('tr',{},h('th',{text:'Field'}),h('th',{text:'Jenis'}),h('th',{text:'Keterangan'}))),tb))}
+function code(t){return h('pre',{tabindex:'0'},h('code',{text:typeof t==='string'?t:JSON.stringify(t,null,2)}))}
+function copyBar(title,get){var b=h('button',{class:'sec',type:'button',text:'Salin',on:['click',function(){navigator.clipboard.writeText(get()).then(function(){b.textContent='Tersalin';setTimeout(function(){b.textContent='Salin'},1500)})}]});return h('div',{class:'bar'},h('strong',{text:title}),b)}
+function menu(){var q=$('#q').value.toLowerCase(),box=$('#menu'),groups={};box.textContent='';ops.forEach(function(x){if(q&&(x.p+' '+x.o.summary+' '+x.m).toLowerCase().indexOf(q)<0)return;var g=x.hook?'Event webhook':x.o.tags[0];(groups[g]=groups[g]||[]).push(x)});
+if(!Object.keys(groups).length)box.append(h('p',{class:'muted',text:'Tidak ada endpoint yang cocok.'}));Object.keys(groups).forEach(function(g){box.append(h('h3',{text:g}));groups[g].forEach(function(x){box.append(h('a',{href:'#'+x.id,class:location.hash==='#'+x.id?'on':''},h('span',{class:'m '+x.m,text:x.m}),x.hook?x.p:x.o.summary))})})}
+function page(){menu();var main=$('#main'),x=ops.find(function(o){return'#'+o.id===location.hash});main.textContent='';if(!x){main.append(h('h1',{text:spec.info.title}),md(spec.info.description),h('h2',{text:'Alamat dasar'}),code(spec.servers[0].url),h('h2',{text:'Contoh'}),code('curl '+spec.servers[0].url+'/me \\\\\\n  -H "Authorization: Bearer omni_live_…"'),h('p',{class:'muted',text:ops.filter(function(o){return!o.hook}).length+' endpoint · '+ops.filter(function(o){return o.hook}).length+' event webhook. Pilih dari menu untuk melihat detail dan mencobanya.'}));return}
+var o=x.o;main.append(h('h1',{text:o.summary}),h('div',{class:'path'},h('span',{class:'m '+x.m,text:x.m}),h('code',{text:(x.hook?'':'/api/v1')+x.p})),md(o.description));
+if(x.hook){main.append(h('h2',{text:'Contoh isi'}),code(o.requestBody.content['application/json'].example));scrollTo(0,0);return}
+var ps=o.parameters||[],body=o.requestBody&&o.requestBody.content['application/json'];
+if(ps.length)main.append(h('h2',{text:'Parameter'}),table(ps.map(function(p){return[p.name,type(p.schema)+' · '+({path:'path',query:'query',header:'header'})[p.in],p.required,p.description||'']}),true));
+if(body)main.append(h('h2',{text:'Isi permintaan'}),table(fields(body.schema,'',[],true),true));
+main.append(h('h2',{text:'Coba langsung'}));var form=h('form',{class:'try'}),inputs={};
+if(x.m!=='GET')form.append(h('p',{class:'warn',text:'Permintaan ini memakai data asli workspace Anda'+(o.operationId==='sendMessage'?' dan benar-benar mengirim pesan ke pelanggan.':'.')}));
+ps.forEach(function(p){var i=h('input',{id:'p-'+p.name,placeholder:p.schema.example!=null?String(p.schema.example):''});inputs[p.name]={p:p,i:i};form.append(h('div',{class:'row'},h('label',{for:'p-'+p.name,text:p.name+(p.required?' *':'')}),i))});
+var ta;if(body){ta=h('textarea',{'aria-label':'Isi JSON',spellcheck:'false'});ta.value=JSON.stringify(body.example,null,2);form.append(ta,h('p'))}
+var btn=h('button',{type:'submit',text:'Kirim permintaan'}),res=h('div',{'aria-live':'polite'});form.append(btn,res);
+function build(){var url=x.p,qs=new URLSearchParams(),hd={};if(key.value.trim())hd.Authorization='Bearer '+key.value.trim();Object.keys(inputs).forEach(function(k){var v=inputs[k].i.value.trim(),w=inputs[k].p.in;if(w==='path')url=url.replace('{'+k+'}',encodeURIComponent(v));else if(v){if(w==='query')qs.set(k,v);else hd[k]=v}});if(ta)hd['Content-Type']='application/json';return{url:url+(qs.toString()?'?'+qs:''),hd:hd}}
+form.addEventListener('submit',async function(e){e.preventDefault();var miss=Object.keys(inputs).filter(function(k){return inputs[k].p.required&&!inputs[k].i.value.trim()});if(miss.length){res.textContent='';res.append(h('p',{class:'req',text:'Isi dulu: '+miss.join(', ')}));inputs[miss[0]].i.focus();return}
+if(ta){try{JSON.parse(ta.value)}catch(err){res.textContent='';res.append(h('p',{class:'req',text:'JSON belum valid: '+err.message}));return}}
+btn.disabled=true;var b=build(),t=performance.now();res.textContent='';try{var r=await fetch('/api/v1'+b.url,{method:x.m,headers:b.hd,body:ta?ta.value:undefined,credentials:'omit'});var txt=await r.text();try{txt=JSON.stringify(JSON.parse(txt),null,2)}catch(e2){}res.append(copyBar('HTTP '+r.status+' · '+Math.round(performance.now()-t)+' ms',function(){return txt}),code(txt))}catch(err){res.append(h('p',{class:'req',text:'Tidak dapat menghubungi server: '+err.message}))}btn.disabled=false});
+main.append(form);var curl='curl -X '+x.m+' "'+spec.servers[0].url+x.p+'"'+(o.security?'':' \\\\\\n  -H "Authorization: Bearer $OMNI_API_KEY"')+(body?' \\\\\\n  -H "Content-Type: application/json" \\\\\\n  -d \\''+JSON.stringify(body.example)+'\\'':'');
+main.append(copyBar('cURL',function(){return curl}),code(curl));
+Object.keys(o.responses).forEach(function(st){var r=ref(o.responses[st]),c=r.content&&r.content['application/json'];if(st[0]==='2'){main.append(h('h2',{text:'Respons '+st}),table(fields(c.schema,'',[],false),false),h('p'),code(c.example))}});
+var tb=h('tbody');Object.keys(o.responses).filter(function(s){return s[0]!=='2'}).forEach(function(st){var r=ref(o.responses[st]);tb.append(h('tr',{},h('td',{text:st}),h('td',{},h('code',{text:r.content['application/json'].example.error.code})),h('td',{text:r.description})))});
+main.append(h('h2',{text:'Kemungkinan error'}),h('div',{class:'tbl'},h('table',{},tb)));scrollTo(0,0)}
+$('#q').addEventListener('input',menu);addEventListener('hashchange',page);page();
+})();`;

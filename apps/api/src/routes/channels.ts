@@ -77,7 +77,7 @@ export async function channelRoutes(app: FastifyInstance) {
     const me = requirePerm(req, 'channels.configure');
     const body = z
       .object({
-        type: z.enum(['wa_baileys', 'simulator', 'web', ...adapterTypes()] as [string, ...string[]]),
+        type: z.enum(['wa_baileys', 'simulator', 'web', 'custom', ...adapterTypes()] as [string, ...string[]]),
         name: z.string().min(1).max(60),
         settings: settingsSchema.optional(),
         memberIds: z.array(z.string()).optional(),
@@ -97,7 +97,7 @@ export async function channelRoutes(app: FastifyInstance) {
         type: body.type as typeof channels.$inferInsert.type,
         name: body.name,
         configEncrypted,
-        connStatus: body.type === 'simulator' || body.type === 'web' ? 'connected' : 'disconnected',
+        connStatus: body.type === 'simulator' || body.type === 'web' || body.type === 'custom' ? 'connected' : 'disconnected',
         settings: { autoAssign: true, rateLimitPerMinute: 20, typingSimulation: true, ...body.settings },
       })
       .returning();

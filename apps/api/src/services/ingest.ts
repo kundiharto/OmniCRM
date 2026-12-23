@@ -13,6 +13,7 @@ import { triggerCopilot } from './copilot-debounce.ts';
 import { groupAction, moderateGroupMessage, takeActionSlot } from './groups.ts';
 import { screenInbound } from './profanity.ts';
 import { evaluate, gatekeeperOf, priorGroupViolations, recordEvent, type Verdict } from './gatekeeper.ts';
+import { emitMessage } from './webhooks-v1.ts';
 import { emitWebhook } from './webhooks.ts';
 import { onInboundMessage, onNewContactNeedsDecision } from './notification-sources.ts';
 
@@ -295,6 +296,7 @@ export async function ingestInbound(msg: NormalizedInbound) {
     from: msg.group ? { group: msg.group.jid, participant: msg.group.participantPhone ?? msg.group.participant, name: msg.group.participantName ?? null } : { identifier: msg.identifier, name: msg.displayName ?? null },
     timestamp: createdAt.toISOString(),
   });
+  void emitMessage(channel.workspaceId, msg.fromMe ? 'message.sent' : 'message.received', inserted.id);
   if (isGroup) return; // tanpa sequence/otomasi/Co-Pilot otomatis di grup
 
   // Pelanggan membalas → follow-up sequence berhenti (ADR-0015 §3)
@@ -411,6 +413,8 @@ export async function applyMessageStatus(p: Extract<ChannelEvent, { type: 'messa
     error: p.error ?? null,
   });
   await emitWebhook(current.workspaceId, 'message.status', { messageId: current.id, conversationId: current.conversationId, status: p.status, error: p.error ?? null });
+  // Laporan status yang sama bisa datang berulang; webhook hanya dikirim saat benar-benar berubah
+  if (p.status !== current.status && p.status !== 'pending') void emitMessage(current.workspaceId, p.status === 'sent' ? 'message.sent' : p.status === 'failed' ? 'message.failed' : 'message.status_updated', current.id);
 }
 
 /** Reaksi / edit / hapus dari sisi pelanggan (atau dari HP pemilik nomor). */

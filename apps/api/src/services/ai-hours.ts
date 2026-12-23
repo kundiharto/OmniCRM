@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { aiHoursShift, type AiHoursCfg } from '@omni/shared';
 import { conversations, workspaces } from '@omni/db';
 import { db, redis, settings } from '../context.ts';
+import { activeHandover } from './handover.ts';
 
 const flagKey = (convId: string) => `aihours:flag:${convId}`;
 const FLAG_TTL = 7 * 86400;
@@ -31,6 +32,8 @@ export async function evaluateAiHours(conv: { id: string; workspaceId: string; a
   const shift = aiHoursShift(cfg, cfg.tz, now);
   if (!shift) return null;
   if (shift === 'ai' && conv.aiMode === 'copilot') {
+    // Sudah diserahkan ke manusia → AI tetap diam di luar jam kerja sampai staf menyalakannya lagi (ADR-0049)
+    if (await activeHandover(conv.id)) return null;
     await redis.set(flagKey(conv.id), '1', 'EX', FLAG_TTL);
     return { aiMode: 'auto', note: '🌙 Jam Kerja AI: di luar jam kerja tim, AI mengambil alih percakapan ini.' };
   }

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { channelMembers, channels, conversations, roles, sessions, users, workspaces } from '@omni/db';
@@ -165,10 +167,19 @@ export async function userFromToken(token: string | undefined): Promise<AuthUser
 /** Respons berisi data staf sendiri (bukan pelanggan) tidak disamarkan. */
 const UNMASKED = /^\/api\/(me|users|org|auth)(\/|\?|$)/;
 
+/**
+ * Pelaku panggilan internal dari /api/v1 (ADR-0049): hanya bisa diisi dari dalam proses (AsyncLocalStorage), tidak dari
+ * header/cookie, sehingga rute internal memakai izin, cakupan data, dan audit yang sama seperti pemakaian lewat UI.
+ */
+export const internalActor = new AsyncLocalStorage<AuthUser>();
+/** Pengaman kedua: rahasia per proses yang harus ikut di panggilan internal, sehingga permintaan dari jaringan tidak pernah memakai konteks itu. */
+export const INTERNAL_CALL = randomUUID();
+
 export function registerAuth(app: FastifyInstance) {
   app.decorateRequest('user', undefined);
   app.addHook('preHandler', async (req) => {
-    req.user = await userFromToken(req.cookies[SESSION_COOKIE]);
+    const actor = req.headers['x-internal-call'] === INTERNAL_CALL ? internalActor.getStore() : undefined;
+    req.user = actor ?? (await userFromToken(req.cookies[SESSION_COOKIE]));
   });
   // Penyamaran bidang sensitif diterapkan terpusat pada semua respons (ADR-0027)
   app.addHook('preSerialization', async (req, _reply, payload) => {

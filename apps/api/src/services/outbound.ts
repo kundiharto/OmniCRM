@@ -240,9 +240,9 @@ async function dispatch(
     await waOutboundQueue(conv.channelId).add('send', job, { jobId: messageId, ...(priority ? { priority } : {}) });
     return;
   }
-  if (type === 'simulator' || type === 'web') {
+  if (type === 'simulator' || type === 'web' || type === 'custom') {
     // web: pengunjung mengambil pesan lewat polling widget — tidak ada pengiriman keluar
-    await applyMessageStatus({ channelId: conv.channelId, messageId, externalId: `${type === 'web' ? 'web' : 'sim'}-${messageId}`, status: 'sent' });
+    await applyMessageStatus({ channelId: conv.channelId, messageId, externalId: `${type === 'simulator' ? 'sim' : type}-${messageId}`, status: 'sent' });
     return;
   }
   if (type === 'email') {
@@ -316,7 +316,7 @@ export async function messageAction(
             : { type: 'delete', targetExternalId: m.externalId, targetFromMe: true },
     };
     if (channel.type === 'wa_baileys') await waOutboundQueue(m.channelId).add('action', job, { jobId: job.messageId });
-    else if (channel.type !== 'simulator' && channel.type !== 'web') await channelOutQueue.add('action', job, { jobId: job.messageId });
+    else if (channel.type !== 'simulator' && channel.type !== 'web' && channel.type !== 'custom') await channelOutQueue.add('action', job, { jobId: job.messageId });
   }
   const view = await messageView(m.id);
   emitToChannel(m.workspaceId, m.channelId, WS.messageChanged, view);

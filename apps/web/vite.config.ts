@@ -11,6 +11,7 @@ export default defineConfig({
     proxy: {
       '/api': api,
       '/public': api,
+      '/docs/api': api,
       '/widget': api,
       '/livechat': api,
       '/tracker': api,

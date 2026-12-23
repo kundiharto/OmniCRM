@@ -5,6 +5,7 @@ import { loadPolicy, parseJsonLoose, run } from '@omni/ai';
 import { db, log, redis } from '../context.ts';
 import { emitToChannel, isUserOnline, rooms } from '../realtime.ts';
 import { conversationView } from '../views.ts';
+import { scheduleHandover } from './handover.ts';
 import { autoAssign, routable } from './assignment.ts';
 import { notify, notifyLater, resolveConversationNotifications } from './notifications.ts';
 
@@ -51,14 +52,14 @@ async function availableAgents(channelId: string, onlyUserIds?: string[], exclud
   return online.filter((m) => (load.get(m.id) ?? 0) < m.max);
 }
 
-async function assignTo(conversationId: string, userId: string, reason: string, fromUserId: string | null = null) {
+export async function assignTo(conversationId: string, userId: string, reason: string, fromUserId: string | null = null, opts: { log?: boolean } = {}) {
   const updated = await db
     .update(conversations)
     .set({ assigneeId: userId, handledBy: 'human' })
     .where(and(eq(conversations.id, conversationId), fromUserId ? eq(conversations.assigneeId, fromUserId) : isNull(conversations.assigneeId)))
     .returning({ id: conversations.id });
   if (!updated.length) return null;
-  await db.insert(assignmentLog).values({ conversationId, fromUserId, toUserId: userId, reason });
+  if (opts.log !== false) await db.insert(assignmentLog).values({ conversationId, fromUserId, toUserId: userId, reason });
   return userId;
 }
 
@@ -93,8 +94,18 @@ async function classify(workspaceId: string, conversationId: string, text: strin
  * Routing percakapan tanpa assignee (ADR-0024 §1): sticky → niat/keahlian → round-robin.
  * Dipanggil ingest saat pesan pelanggan masuk.
  */
-export async function routeConversation(conv: { id: string; workspaceId: string; channelId: string; contactId: string; intent: string | null }, firstText: string | null) {
+export async function routeConversation(conv: { id: string; workspaceId: string; channelId: string; contactId: string; intent: string | null }, firstText: string | null, teamId?: string | null) {
   const cfg = await orchestration(conv.workspaceId);
+  // Tim tujuan yang diminta eksplisit (serah terima lewat API) mendahului semua cara lain
+  if (teamId) {
+    const ids = (await db.select({ u: teamMembers.userId }).from(teamMembers).innerJoin(teams, eq(teams.id, teamMembers.teamId)).where(and(eq(teams.id, teamId), eq(teams.workspaceId, conv.workspaceId)))).map((r) => r.u);
+    const cands = ids.length ? await availableAgents(conv.channelId, ids) : [];
+    if (cands.length) {
+      const pick = cands[(await redis.incr(`rr:team:${teamId}:${conv.channelId}`)) % cands.length]!;
+      if (await assignTo(conv.id, pick.id, 'team')) return { by: 'team', userId: pick.id };
+    }
+    return null;
+  }
   // 1. Sticky: staf terakhir yang menangani kontak ini ≤ N hari
   if (cfg.stickyDays > 0) {
     const [last] = await db
@@ -158,57 +169,6 @@ export async function onCustomerMessage(conv: { id: string; workspaceId: string;
 export async function onAgentReply(conversationId: string) {
   await resolveConversationNotifications(conversationId);
   await db.update(conversations).set({ slaDueAt: null }).where(and(eq(conversations.id, conversationId), isNotNull(conversations.slaDueAt)));
-}
-
-// ── Ringkasan handover (warm handover) ───────────────────────────────────────
-export async function handoverSummary(conversationId: string, toUserId: string | null, reason: string) {
-  const [conv] = await db.select().from(conversations).where(eq(conversations.id, conversationId));
-  if (!conv) return;
-  const cfg = await orchestration(conv.workspaceId);
-  if (!cfg.handoverSummary) return;
-  const msgs = (await db.select({ d: messages.direction, b: messages.body, note: messages.isPrivateNote }).from(messages).where(and(eq(messages.conversationId, conversationId), isNull(messages.trashedAt))).orderBy(desc(messages.createdAt)).limit(25)).reverse();
-  if (!msgs.some((m) => m.d === 'in')) return;
-  let card: { need: string; status: string; sentiment: string; by: 'ai' | 'rules' } | null = null;
-  try {
-    const out = await run({
-      workspaceId: conv.workspaceId,
-      purpose: 'summarize',
-      actor: { type: 'system' },
-      conversationId,
-      idempotencySalt: `handover:${Date.now()}`,
-      request: {
-        system: 'Anda merangkum percakapan CS untuk staf yang mengambil alih. Ringkas, faktual, bahasa Indonesia. Keluaran JSON.',
-        messages: [{ role: 'user', content: `Alasan percakapan ini diserahkan ke staf: ${reason}.\nBuat 3 poin: inti kebutuhan pelanggan (pertanyaan konkretnya, mis. tujuan/berat/produk), status (sertakan alasan penyerahan & apa yang perlu dikerjakan staf), sentimen pelanggan.\nJSON {"need":"...","status":"...","sentiment":"positif|netral|negatif + alasan singkat"}\n\n${msgs.filter((m) => !m.note).map((m) => `${m.d === 'in' ? 'Pelanggan' : 'CS'}: ${(m.b ?? '[lampiran]').slice(0, 300)}`).join('\n')}` }],
-        json: true,
-        maxTokens: 250,
-      },
-    });
-    const r = parseJsonLoose<{ need?: string; status?: string; sentiment?: string }>(out.result.text);
-    if (r?.need) card = { need: r.need.slice(0, 300), status: (r.status ?? '-').slice(0, 300), sentiment: (r.sentiment ?? '-').slice(0, 120), by: 'ai' };
-  } catch {
-    // tanpa AI → ringkasan deterministik
-  }
-  if (!card) {
-    const lastIn = [...msgs].reverse().find((m) => m.d === 'in' && !m.note);
-    const lastOut = [...msgs].reverse().find((m) => m.d === 'out' && !m.note);
-    // Ringkasan deterministik: kebutuhan = pesan pelanggan terakhir yang bermakna (bukan sapaan/“ok”), status = alasan eskalasi + balasan terakhir bila berarti
-    const meaningful = (b?: string | null) => (b ?? '').trim().length >= 12;
-    const need = [...msgs].reverse().find((m) => m.d === 'in' && !m.note && meaningful(m.b)) ?? lastIn;
-    const why = reason.replace(/^eskalasi AI:\s*/i, '');
-    card = { need: need?.b?.slice(0, 200) ?? '-', status: `Dialihkan ke staf — ${why.slice(0, 160)}.${meaningful(lastOut?.b) ? ` Balasan terakhir: ${lastOut!.b!.slice(0, 120)}` : ' Belum ada jawaban berarti untuk pelanggan.'}`, sentiment: conv.sentiment ?? 'tidak diketahui', by: 'rules' };
-  }
-  const [toUser] = toUserId ? await db.select({ name: users.name }).from(users).where(eq(users.id, toUserId)) : [];
-  const [note] = await db
-    .insert(messages)
-    .values({ workspaceId: conv.workspaceId, conversationId, channelId: conv.channelId, direction: 'out', senderType: 'system', kind: 'note', isPrivateNote: true, deliveryStatus: 'sent', body: `🤝 Handover${toUser ? ` ke ${toUser.name}` : ''} (${reason})\n• Kebutuhan: ${card.need}\n• Status: ${card.status}\n• Sentimen: ${card.sentiment}`, meta: { handoverSummary: card, reason } })
-    .returning({ id: messages.id });
-  const { messageView } = await import('../views.ts');
-  emitToChannel(conv.workspaceId, conv.channelId, WS.messageNew, await messageView(note!.id));
-}
-
-/** Transfer manual / eskalasi: tulis kartu ringkasan secara asinkron. */
-export function scheduleHandover(conversationId: string, toUserId: string | null, reason: string) {
-  void handoverSummary(conversationId, toUserId, reason).catch((err) => log.warn({ err }, 'ringkasan handover gagal'));
 }
 
 // ── @mention di catatan internal ─────────────────────────────────────────────

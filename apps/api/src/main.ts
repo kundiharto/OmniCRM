@@ -39,6 +39,8 @@ import { integrationRoutes, widgetRoutes } from './routes/integrations.ts';
 import { publicApiRoutes } from './routes/public-api.ts';
 import { syncModeratedGroups } from './services/groups.ts';
 import { startWebhookWorker } from './services/webhooks.ts';
+import { startWebhookOutbox } from './services/webhooks-v1.ts';
+import { apiDocsRoutes, publicApiV1Routes } from './routes/public-api-v1.ts';
 import { styleRoutes } from './routes/style.ts';
 import { relayPresence, whatsappRoutes } from './routes/whatsapp.ts';
 import { spamRoutes } from './routes/spam.ts';
@@ -187,6 +189,8 @@ await app.register(
 );
 
 await app.register(publicApiRoutes, { prefix: '/public/v1' });
+await app.register(publicApiV1Routes, { prefix: '/api/v1', root: app });
+await app.register(apiDocsRoutes);
 await app.register(widgetRoutes);
 await app.register(livechatRoutes);
 await app.register(commerceHookRoutes);
@@ -194,6 +198,7 @@ await app.register(trackerPublicRoutes);
 
 await setupRealtime(app);
 startWebhookWorker();
+startWebhookOutbox();
 startStyleLearning();
 startRetention();
 startThreatFeeds();

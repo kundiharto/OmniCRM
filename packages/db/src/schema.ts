@@ -37,6 +37,7 @@ export const channelTypeEnum = pgEnum('channel_type', [
   'simulator',
   'web',
   'tiktok',
+  'custom',
 ]);
 export const convStatusEnum = pgEnum('conversation_status', ['open', 'pending', 'resolved']);
 export const aiModeEnum = pgEnum('ai_mode', ['auto', 'copilot', 'off']);
@@ -367,9 +368,12 @@ export const contacts = pgTable(
     channelDisplayName: text('channel_display_name'),
     verificationDecidedAt: ts('verification_decided_at'),
     verificationDecidedBy: uuid('verification_decided_by'),
+    /** ID dari sistem luar (API /api/v1, ADR-0049) */
+    externalId: text('external_id'),
     createdAt: createdAt(),
   },
   (t) => [
+    uniqueIndex('contacts_ws_external_uq').on(t.workspaceId, t.externalId).where(sql`external_id is not null`),
     index('contacts_verification_idx').on(t.workspaceId, t.verificationStatus).where(sql`verification_status <> 'verified'`),
     index('contacts_company_idx').on(t.companyId),
     index('contacts_dob_idx').on(t.workspaceId, t.dobMonth, t.dobDay),
@@ -528,8 +532,19 @@ export const assignmentLog = pgTable('assignment_log', {
   toUserId: uuid('to_user_id'),
   reason: text('reason').notNull(), // round_robin | manual | ai_handover
   actorId: uuid('actor_id'),
+  /** Serah terima terstruktur (ADR-0049); kosong untuk penugasan biasa. Kode: HANDOVER_REASONS di @omni/shared */
+  reasonCode: text('reason_code'),
+  reasonLabel: text('reason_label'),
+  fromActorType: text('from_actor_type'), // ai | bot | agent
+  toTeamId: uuid('to_team_id').references((): AnyPgColumn => teams.id, { onDelete: 'set null' }),
+  needSummary: text('need_summary'),
+  lastStatusSummary: text('last_status_summary'),
+  sentiment: text('sentiment'), // positif | netral | negatif | frustrasi | tidak_diketahui
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().default({}).notNull(),
+  /** Diisi saat staf mengaktifkan AI lagi; selama kosong AI tidak membalas (ADR-0049) */
+  releasedAt: ts('released_at'),
   createdAt: createdAt(),
-});
+}, (t) => [index('assignment_log_conv_idx').on(t.conversationId, t.createdAt)]);
 
 /** Template pesan resmi WhatsApp Cloud API (disinkronkan dari WABA) */
 export const messageTemplates = pgTable(
@@ -1144,6 +1159,9 @@ export const webhooks = pgTable('webhooks', {
   active: boolean('active').notNull().default(true),
   consecutiveFailures: integer('consecutive_failures').notNull().default(0),
   disabledReason: text('disabled_reason'),
+  /** legacy = katalog & header lama (/public/v1); v1 = katalog & tanda tangan /api/v1 (ADR-0049) */
+  apiVersion: text('api_version').notNull().default('legacy'),
+  description: text('description'),
   createdAt: createdAt(),
 });
 
@@ -1159,9 +1177,29 @@ export const webhookDeliveries = pgTable(
     responseStatus: integer('response_status'),
     error: text('error'),
     deliveredAt: ts('delivered_at'),
+    latencyMs: integer('latency_ms'),
+    /** Potongan awal respons penerima (maks. 1000 karakter) */
+    responseBody: text('response_body'),
+    lastAttemptAt: ts('last_attempt_at'),
+    /** Pengiriman asal bila baris ini hasil kirim ulang (replay) */
+    replayOf: uuid('replay_of'),
     createdAt: createdAt(),
   },
   (t) => [index('webhook_deliveries_hook_idx').on(t.webhookId, t.createdAt)],
+);
+
+/** Outbox webhook v1 (ADR-0049): diisi trigger DB hanya bila workspace punya webhook v1 aktif. Hanya id, tanpa isi record. */
+export const webhookEvents = pgTable(
+  'webhook_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    workspaceId: uuid('workspace_id').notNull(),
+    event: text('event').notNull(),
+    rowId: uuid('row_id').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('webhook_events_created_idx').on(t.createdAt)],
 );
 
 /** Link wa.me + widget dengan kode sumber prospek */
@@ -1526,10 +1564,12 @@ export const orders = pgTable(
     completedAt: ts('completed_at'),
     /** Jatuh tempo pembayaran (ADR-0031) */
     dueDate: date('due_date'),
+    /** ID dari sistem luar (API /api/v1, ADR-0049) */
+    externalId: text('external_id'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('orders_number_uq').on(t.workspaceId, t.number), index('orders_contact_idx').on(t.contactId), index('orders_ws_created_idx').on(t.workspaceId, t.createdAt), index('orders_ship_region_idx').on(t.workspaceId, t.shippingRegionCode.op('text_pattern_ops'))],
+  (t) => [uniqueIndex('orders_ws_external_uq').on(t.workspaceId, t.externalId).where(sql`external_id is not null`), uniqueIndex('orders_number_uq').on(t.workspaceId, t.number), index('orders_contact_idx').on(t.contactId), index('orders_ws_created_idx').on(t.workspaceId, t.createdAt), index('orders_ship_region_idx').on(t.workspaceId, t.shippingRegionCode.op('text_pattern_ops'))],
 );
 
 export const orderItems = pgTable('order_items', {
@@ -1559,10 +1599,11 @@ export const deals = pgTable(
     orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
     attribution: jsonb('attribution').$type<Attribution | null>(),
     closedAt: ts('closed_at'),
+    externalId: text('external_id'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
   },
-  (t) => [index('deals_pipeline_stage_idx').on(t.pipelineId, t.stageId), index('deals_contact_idx').on(t.contactId)],
+  (t) => [uniqueIndex('deals_ws_external_uq').on(t.workspaceId, t.externalId).where(sql`external_id is not null`), index('deals_pipeline_stage_idx').on(t.pipelineId, t.stageId), index('deals_contact_idx').on(t.contactId)],
 );
 
 // ── Fase 16: Data governance (ADR-0023) ─────────────────────────────────────
@@ -2444,10 +2485,11 @@ export const tickets = pgTable(
     dueAt: ts('due_at'),
     resolvedAt: ts('resolved_at'),
     createdBy: uuid('created_by'),
+    externalId: text('external_id'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('tickets_ws_seq_uq').on(t.workspaceId, t.seq), index('tickets_ws_status_idx').on(t.workspaceId, t.status, t.createdAt), index('tickets_conv_idx').on(t.conversationId)],
+  (t) => [uniqueIndex('tickets_ws_external_uq').on(t.workspaceId, t.externalId).where(sql`external_id is not null`), uniqueIndex('tickets_ws_seq_uq').on(t.workspaceId, t.seq), index('tickets_ws_status_idx').on(t.workspaceId, t.status, t.createdAt), index('tickets_conv_idx').on(t.conversationId)],
 );
 
 export const ticketEvents = pgTable(
