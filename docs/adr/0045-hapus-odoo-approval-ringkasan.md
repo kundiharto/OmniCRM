@@ -1,6 +1,6 @@
 # ADR-0045 — Penghapusan integrasi Odoo, Ringkasan bisnis, dan Pusat Approval
 
-- Status: Accepted (2026-12-16)
+- Status: Accepted (2026-12-16) · dibuka ulang terbatas oleh [ADR-0051](0051-panel-erp-stateless.md) untuk panel baca dan pemicu draf
 - Menggantikan sebagian: rancangan Business Command Center 2026-12-09 (dokumennya sudah dihapus)
 
 ## Konteks

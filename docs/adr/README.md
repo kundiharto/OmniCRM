@@ -63,3 +63,5 @@ ADR mencatat **keputusan arsitektur yang disepakati**, beserta alasan dan konsek
 | [0047](0047-panggilan-whatsapp.md) | Panggilan WhatsApp: catat di thread, notifikasi, tolak & balas otomatis (bawaan mati); opsi menjawab lewat `baileys-voip` | Accepted |
 | [0048](0048-whatsapp-business.md) | WhatsApp Business: peringatan pembatasan nomor, label ↔ tag, impor katalog, keranjang → pesanan draft | Accepted |
 | [0049](0049-api-publik-v1-serah-terima.md) | API publik `/api/v1` dari satu deklarasi, webhook v1 lewat outbox, serah terima AI terstruktur, Channel Custom | Accepted |
+| [0050](0050-kunci-integrasi-acl-inbox.md) | Kunci integrasi dengan bukti user bertanda tangan, ACL inbox, berhenti dua level, rekonsiliasi & webhook tanpa isi chat | Accepted |
+| [0051](0051-panel-erp-stateless.md) | Panel ERP di layar chat: baca langsung dari ClickERP atas nama user, pemicu draf, tanpa menyimpan transaksi | Accepted |

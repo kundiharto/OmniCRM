@@ -333,6 +333,9 @@ export const contacts = pgTable(
     consentSource: text('consent_source'),
     consentAt: ts('consent_at'),
     optedOutAt: ts('opted_out_at'),
+    /** Berhenti total / hard DNC (ADR-0050): blokir semua pesan otomatis & ERP. consent_status = 'opted_out' saja = berhenti promosi. Trigger menjaga true ⇒ opted_out */
+    transactionalOptOut: boolean('transactional_opt_out').notNull().default(false),
+    transactionalOptOutAt: ts('transactional_opt_out_at'),
     ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
     mergedIntoId: uuid('merged_into_id'),
     /** Kontak ini mewakili grup WhatsApp (ADR-0018) */
@@ -371,6 +374,8 @@ export const contacts = pgTable(
     /** ID dari sistem luar (API /api/v1, ADR-0049) */
     externalId: text('external_id'),
     createdAt: createdAt(),
+    /** Diisi trigger tiap perubahan (ADR-0050); null = belum berubah sejak kolom ini ada */
+    updatedAt: ts('updated_at'),
   },
   (t) => [
     uniqueIndex('contacts_ws_external_uq').on(t.workspaceId, t.externalId).where(sql`external_id is not null`),
@@ -504,9 +509,23 @@ export const messages = pgTable(
     trashReason: text('trash_reason'),
     /** Gerbang persetujuan: null | pending | approved | rejected (ADR-0024 §9) */
     approvalStatus: text('approval_status'),
+    /** Pesan lewat /api/v1 (ADR-0050): klien pengirim & Idempotency-Key-nya, untuk deduplikasi permanen & rekonsiliasi */
+    apiClientId: uuid('api_client_id'),
+    idempotencyKey: text('idempotency_key'),
+    /** Waktu status, diisi trigger dari delivery_status sehingga semua jalur tercatat */
+    sentAt: ts('sent_at'),
+    deliveredAt: ts('delivered_at'),
+    readAt: ts('read_at'),
+    failedAt: ts('failed_at'),
+    /** Balasan pertama pelanggan atas pesan API ini */
+    repliedAt: ts('replied_at'),
+    repliedByMessageId: uuid('replied_by_message_id'),
+    statusUpdatedAt: ts('status_updated_at'),
     createdAt: createdAt(),
   },
   (t) => [
+    uniqueIndex('messages_api_idempotency_uq').on(t.workspaceId, t.apiClientId, t.idempotencyKey).where(sql`idempotency_key is not null`),
+    index('messages_api_status_idx').on(t.workspaceId, t.statusUpdatedAt).where(sql`api_client_id is not null`),
     index('messages_conv_created_idx').on(t.conversationId, t.createdAt),
     uniqueIndex('messages_channel_external_uq').on(t.channelId, t.externalId),
     index('messages_body_trgm').using('gin', sql`${t.body} gin_trgm_ops`),
@@ -1129,6 +1148,12 @@ export const apiKeys = pgTable('api_keys', {
   expiresAt: ts('expires_at'),
   lastUsedAt: ts('last_used_at'),
   revokedAt: ts('revoked_at'),
+  /** creator = bertindak sebagai pembuatnya; assertion = kunci integrasi, tiap permintaan wajib membawa bukti user bertanda tangan (ADR-0050) */
+  actorMode: text('actor_mode').$type<'creator' | 'assertion'>().notNull().default('creator'),
+  /** Pengenal integrasi yang tetap sama saat kunci diganti (`iss` pada bukti user); null = kunci biasa */
+  clientId: uuid('client_id'),
+  /** Rahasia penanda tangan bukti user, terenkripsi (AES-256-GCM) */
+  assertionSecretEnc: text('assertion_secret_enc'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
   createdAt: createdAt(),
 });
@@ -2557,7 +2582,7 @@ export const workspaceIntegrations = pgTable(
   {
     id: id(),
     workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-    provider: text('provider').notNull(), // rajaongkir | qrisly | meta_ads | tiktok_ads
+    provider: text('provider').notNull(), // rajaongkir | qrisly | meta_ads | tiktok_ads | clickerp
     configEncrypted: text('config_encrypted').notNull(),
     /** Token URL webhook masuk (qrisly) — acak, tidak rahasia kriptografis tetapi tak dapat ditebak */
     webhookToken: text('webhook_token'),

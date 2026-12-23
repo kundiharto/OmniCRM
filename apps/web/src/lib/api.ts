@@ -190,6 +190,8 @@ export interface ContactDetail {
   pipelineStageId: string | null;
   leadStatusId: string | null;
   dealValue: number | null;
+  /** Berhenti total: semua pesan otomatis & ERP diblokir */
+  transactionalOptOut: boolean;
   consentStatus: 'unknown' | 'opted_in' | 'opted_out';
   source: string | null;
   createdAt: string;

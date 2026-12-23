@@ -5,7 +5,7 @@ import { workspaceIntegrations } from '@omni/db';
 import { decrypt, encrypt } from '@omni/server';
 import { db } from '../context.ts';
 
-export type Provider = 'rajaongkir' | 'qrisly' | 'meta_ads' | 'tiktok_ads';
+export type Provider = 'rajaongkir' | 'qrisly' | 'meta_ads' | 'tiktok_ads' | 'clickerp';
 
 export async function loadIntegration<T extends object>(workspaceId: string, provider: Provider): Promise<(T & { _token: string | null }) | null> {
   const [r] = await db.select().from(workspaceIntegrations).where(and(eq(workspaceIntegrations.workspaceId, workspaceId), eq(workspaceIntegrations.provider, provider)));

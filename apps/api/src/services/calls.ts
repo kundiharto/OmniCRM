@@ -186,7 +186,7 @@ export async function handleCallEvent(p: CallEventPayload) {
     const conv = await linkConversation(channel, p, true);
     const text = String(await settings.get<string>(ws, onShift ? 'calls.replyText' : 'calls.replyTextOutside')).trim();
     if (!conv || !text) return;
-    await sendMessage({ type: 'system' }, conv, { body: text }, { meta: { via: 'call_reply', callEventId: plan.row.id }, skipApproval: true });
+    await sendMessage({ type: 'system' }, conv, { body: text }, { meta: { via: 'call_reply', callEventId: plan.row.id }, skipApproval: true, reply: true }); // jawaban atas panggilan pelanggan sendiri
     await patch(plan.row.id, { replySent: true, conversationId: conv.id, contactId: conv.contactId });
   } catch (err) {
     await redis.del(cooldownKey);

@@ -20,6 +20,7 @@ import { conversationView, messageView, previewOf } from '../views.ts';
 import { applyMessageStatus, getChannel } from './ingest.ts';
 import { markActor, notifyLater, resolveGroup } from './notifications.ts';
 import { usersWithPerm } from './notification-sources.ts';
+import { optOutState } from './opt-out.ts';
 import { noteStaffMessageSent } from './style.ts';
 import { screenOutbound, type OutboundScreen } from './profanity.ts';
 
@@ -47,6 +48,8 @@ export interface SendActor {
   user?: AuthUser;
 }
 
+export const HARD_DNC_MESSAGE = 'Kontak meminta berhenti dari semua pesan otomatis (STOP). Hanya staf yang boleh membalasnya dari Inbox.';
+
 /** Status jendela balasan (24 jam untuk Cloud API / Meta). */
 export function replyWindow(conv: Pick<ConversationRow, 'lastCustomerMessageAt'>, type: ChannelType) {
   const hours = CHANNEL_CAPABILITIES[type]?.replyWindowHours;
@@ -66,15 +69,27 @@ export async function sendFromAgent(user: AuthUser, conv: ConversationRow, input
 }
 
 /** Satu jalur kirim untuk staf, AI, dan otomasi. */
-export async function sendMessage(actor: SendActor, conv: ConversationRow, input: SendInput, opts: { priority?: number; meta?: Record<string, unknown>; skipApproval?: boolean } = {}) {
+export async function sendMessage(actor: SendActor, conv: ConversationRow, input: SendInput, opts: {
+  priority?: number;
+  meta?: Record<string, unknown>;
+  skipApproval?: boolean;
+  /** Jawaban langsung atas pesan pelanggan: boleh walau pelanggan berhenti dari pesan otomatis (ADR-0050) */
+  reply?: boolean;
+  /** Kode verifikasi yang diminta pelanggan: boleh walau STOP, hanya bila isinya benar-benar template AUTHENTICATION berisi satu kode angka (ADR-0050) */
+  otp?: boolean;
+  /** Kunci integrasi mengirim atas nama staf ini: gerbang persetujuan & filter kata kasarnya ikut berlaku */
+  reviewAs?: AuthUser;
+  /** Asal /api/v1, untuk deduplikasi permanen & rekonsiliasi status */
+  api?: { clientId: string; idempotencyKey: string | null };
+} = {}) {
   let body = input.body?.trim() || null;
   const attachments = input.attachments ?? [];
   const channel = await getChannel(conv.channelId);
   if (!channel) throw new HttpError(404, 'Channel tidak ditemukan');
   const isNote = !!input.isPrivateNote;
   const caps = CHANNEL_CAPABILITIES[channel.type];
-
   let template: TemplatePayload | undefined;
+  let otp = false;
   const meta: Record<string, unknown> = {};
   if (input.template && !isNote) {
     if (!caps.templates) throw new HttpError(400, 'Channel ini tidak mendukung template');
@@ -85,6 +100,7 @@ export async function sendMessage(actor: SendActor, conv: ConversationRow, input
     if (!tpl) throw new HttpError(404, 'Template tidak ditemukan');
     if (tpl.status !== 'APPROVED') throw hintError(400, 'channel.no_templates', { id: channel.id }, 'Template belum disetujui Meta');
     const params = input.template.params ?? [];
+    otp = !!opts.otp && tpl.category === 'AUTHENTICATION' && params.length === 1 && /^\d{4,8}$/.test(params[0]!) && !attachments.length && !input.interactive && !input.wa;
     template = {
       name: tpl.name,
       language: tpl.language,
@@ -94,7 +110,12 @@ export async function sendMessage(actor: SendActor, conv: ConversationRow, input
       ],
     };
     body = renderTemplateText(tpl.components, params);
-    meta.template = { name: tpl.name, language: tpl.language, params };
+    // Isi yang sengaja tidak disimpan (OTP) juga tidak boleh tersisa di metadata
+    meta.template = { name: tpl.name, language: tpl.language, params: input.storedBody ? [] : params };
+  }
+  // Satu gerbang untuk semua jalur otomatis (kampanye, aturan, booking, API): pelanggan yang berhenti total tidak dikirimi
+  if (!isNote && actor.type === 'system' && !opts.reply && !otp && (await optOutState(conv.workspaceId, { contactId: conv.contactId, identityId: conv.identityId })).transactional) {
+    throw new HttpError(409, HARD_DNC_MESSAGE);
   }
   if (input.interactive) meta.interactive = input.interactive;
   if (input.wa && !isNote) {
@@ -120,11 +141,12 @@ export async function sendMessage(actor: SendActor, conv: ConversationRow, input
   }
 
   // Gerbang persetujuan (ADR-0024 §9): balasan agent junior / berisi penawaran sensitif ditahan dulu
-  let hold = !isNote && actor.type === 'user' && actor.user && !opts.skipApproval ? await approvalReason(actor.user, body ?? '') : null;
+  const reviewer = actor.type === 'user' ? actor.user : opts.reviewAs;
+  let hold = !isNote && reviewer && !opts.skipApproval ? await approvalReason(reviewer, body ?? '') : null;
   // Filter kata kasar (ADR-0042): hanya teks bebas dari agen/AI; template/kampanye/sistem tidak diperiksa di sini
   let profanity: OutboundScreen = {};
-  if (!isNote && !template && body && (actor.type === 'user' || actor.type === 'ai')) {
-    profanity = await screenOutbound({ type: actor.type, user: actor.user }, { workspaceId: conv.workspaceId, channelId: conv.channelId, conversationId: conv.id, contactId: conv.contactId }, body, input.confirmProfanity);
+  if (!isNote && !template && body && (reviewer || actor.type === 'user' || actor.type === 'ai')) {
+    profanity = await screenOutbound({ type: actor.type === 'ai' ? 'ai' : 'user', user: reviewer }, { workspaceId: conv.workspaceId, channelId: conv.channelId, conversationId: conv.id, contactId: conv.contactId }, body, input.confirmProfanity);
     if (profanity.hold && !hold) hold = profanity.hold;
   }
   if (hold) meta.approval = { reason: hold, requestedBy: actor.user?.id ?? null };
@@ -145,6 +167,7 @@ export async function sendMessage(actor: SendActor, conv: ConversationRow, input
       isPrivateNote: isNote,
       deliveryStatus: isNote ? 'sent' : 'pending',
       meta,
+      ...(opts.api ? { apiClientId: opts.api.clientId, idempotencyKey: opts.api.idempotencyKey } : {}),
       replyToMessageId: input.replyToMessageId && !isNote ? input.replyToMessageId : null,
     })
     .returning();
@@ -200,6 +223,8 @@ export async function releaseHeld(user: AuthUser, messageId: string, decision: '
   const [conv] = await db.select().from(conversations).where(eq(conversations.id, m.conversationId));
   const channel = await getChannel(m.channelId);
   if (!conv || !channel) throw new HttpError(404, 'Percakapan tidak ditemukan');
+  // Pelanggan bisa meminta berhenti selama pesan menunggu persetujuan
+  if (decision === 'approve' && m.senderType === 'system' && (await optOutState(conv.workspaceId, { contactId: conv.contactId, identityId: conv.identityId })).transactional) throw new HttpError(409, `${HARD_DNC_MESSAGE} Tolak pesan ini.`);
   const approval = (m.meta as { approval?: { job?: Record<string, unknown> } }).approval ?? {};
   await db.update(messages).set({ approvalStatus: decision === 'approve' ? 'approved' : 'rejected', deliveryStatus: decision === 'approve' ? 'pending' : 'failed', error: decision === 'reject' ? `Ditolak oleh ${user.name}` : null, meta: { ...(m.meta as object), approval: { ...approval, decidedBy: user.id, decidedByName: user.name, decision } } }).where(eq(messages.id, m.id));
   if (decision === 'approve') {

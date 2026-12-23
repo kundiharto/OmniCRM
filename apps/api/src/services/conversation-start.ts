@@ -76,6 +76,7 @@ export async function ensureConversation(
           .select()
           .from(contacts)
           .where(and(eq(contacts.workspaceId, workspaceId), isNull(contacts.mergedIntoId), phone ? eq(contacts.phone, phone) : sql`lower(${contacts.email}) = ${email}`))
+          .orderBy(sql`${contacts.deletedAt} is not null`, contacts.createdAt)
           .limit(1);
         if (!contact) {
           [contact] = await db.insert(contacts).values({ workspaceId: workspaceId, name: body.name || null, phone, email, source: opts.source ?? 'outbound' }).returning();

@@ -7,6 +7,7 @@ import { db } from '../context.ts';
 import { waLinkUrl } from '../routes/integrations.ts';
 import { assertContactAccess } from '../services/scope.ts';
 import { HOOK_EVENTS, createHook, deleteHook, deliveryOut, hookOut, ownHook, pingHook, replayDelivery, rotateHookSecret, updateHook } from '../services/webhooks-v1.ts';
+import { contactAmbiguous, matchContacts } from './access.ts';
 import { handoverWhere } from './ai.ts';
 import { invalid, notFound, offsetOf, pageQuery, paged, route } from './core.ts';
 import { Ok, TrackingLink, int, linkOut, str, ts, uuid } from './entities.ts';
@@ -16,7 +17,7 @@ const total = sql<number>`count(*)::int`;
 const num = (example = 0) => z.number().meta({ example });
 
 route({ method: 'GET', path: '/health', operationId: 'getHealth', tag: 'Sistem', scope: 'public', summary: 'Cek kesehatan API', description: 'Tanpa API key. Cocok untuk pemantau uptime.', data: z.object({ status: str('ok'), version: str('v1'), time: ts() }), handler: async () => { await db.execute(sql`select 1`); return { status: 'ok', version: 'v1', time: new Date() }; } });
-route({ method: 'GET', path: '/me', operationId: 'getMe', tag: 'Sistem', scope: null, summary: 'Identitas API key', description: 'Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.', data: z.object({ key_id: uuid(), name: str('Integrasi ERP'), key_prefix: str('omni_live_AbC123'), workspace_id: uuid(), scopes: z.array(z.enum(API_V1_SCOPE_KEYS).or(z.string())).meta({ example: ['contacts:read', 'messages:send'] }), rate_limit_per_min: int(120), ip_allowlist: z.array(z.string()).meta({ example: [] }), expires_at: ts().nullable(), created_by: z.object({ id: uuid(), name: str('Admin Toko') }) }), handler: async (c) => ({ key_id: c.key.id, name: c.key.name, key_prefix: c.key.prefix, workspace_id: c.ws, scopes: c.key.scopes, rate_limit_per_min: c.key.rateLimitPerMinute, ip_allowlist: c.key.ipAllowlist, expires_at: c.key.expiresAt, created_by: { id: c.actor.id, name: c.actor.name } }) });
+route({ method: 'GET', path: '/me', operationId: 'getMe', tag: 'Sistem', scope: null, summary: 'Identitas API key', description: 'Periksa kunci, scope, dan batasnya. Panggilan pertama yang disarankan saat integrasi.', data: z.object({ key_id: uuid(), name: str('Integrasi ERP'), key_prefix: str('omni_live_AbC123'), workspace_id: uuid(), scopes: z.array(z.enum(API_V1_SCOPE_KEYS).or(z.string())).meta({ example: ['contacts:read', 'messages:send'] }), rate_limit_per_min: int(120), ip_allowlist: z.array(z.string()).meta({ example: [] }), expires_at: ts().nullable(), created_by: z.object({ id: uuid(), name: str('Admin Toko') }), mode: z.enum(['creator', 'integration']).meta({ example: 'integration', description: 'integration = tiap permintaan wajib membawa bukti user bertanda tangan' }), client_id: uuid().meta({ format: 'uuid', example: '0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10', description: 'Dipakai sebagai `iss` pada bukti user' }), acting_user: z.object({ id: uuid(), name: str('Rina Wulandari'), role: str('agent') }).nullable() }), service: true, handler: async (c) => ({ key_id: c.key.id, name: c.key.name, key_prefix: c.key.prefix, workspace_id: c.ws, scopes: c.key.scopes, rate_limit_per_min: c.key.rateLimitPerMinute, ip_allowlist: c.key.ipAllowlist, expires_at: c.key.expiresAt, created_by: c.req.v1!.creator, mode: c.key.actorMode === 'assertion' ? 'integration' : 'creator', client_id: c.key.clientId, acting_user: c.acting ? { id: c.actor.id, name: c.actor.name, role: c.actor.role } : null }) });
 
 route({
   method: 'POST', path: '/events', operationId: 'trackEvent', tag: 'Event & Analitik', scope: 'events:write', status: 201, idempotent: true, summary: 'Kirim event pelacakan', description: 'Catat aktivitas dari situs atau aplikasi Anda. Masuk ke analitik funnel dan dikaitkan dengan kontak bila pengenalnya dikenal. Jangan kirim data pribadi di `properties`.',
@@ -29,6 +30,7 @@ route({
     let contactId: string | null = null;
     if (b.contact_id || b.external_id || b.phone_e164) {
       const [row] = await db.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.workspaceId, c.ws), isNull(contacts.mergedIntoId), isNull(contacts.deletedAt), b.contact_id ? eq(contacts.id, b.contact_id) : b.external_id ? eq(contacts.externalId, b.external_id) : eq(contacts.phone, b.phone_e164!.slice(1)))).limit(1);
+      if (row && !b.contact_id && !b.external_id) { const m = await matchContacts(c.actor, { phone: b.phone_e164!.slice(1) }); if (m.ambiguous) throw contactAmbiguous(m); }
       if (row) { await assertContactAccess(c.actor, row.id); contactId = row.id; } else if (!b.visitor_id) throw notFound('Kontak');
     }
     const u = b.url ? new URL(b.url) : null;

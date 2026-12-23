@@ -18,7 +18,7 @@ import { BestTime, CompanySection, ExtraAddresses, IdentitySection, NotesSection
 import { toastError, useUi } from '../lib/store';
 import { Avatar, ChannelBadge, Modal } from './ui';
 
-type ContactPatch = Partial<Pick<ContactDetail, 'name' | 'email' | 'phone' | 'company' | 'notes' | 'pipelineStageId' | 'leadStatusId' | 'dealValue' | 'consentStatus'>> & { source?: string | null; ownerUserId?: string | null };
+type ContactPatch = Partial<Pick<ContactDetail, 'name' | 'email' | 'phone' | 'company' | 'notes' | 'pipelineStageId' | 'leadStatusId' | 'dealValue' | 'consentStatus' | 'transactionalOptOut'>> & { source?: string | null; ownerUserId?: string | null };
 import { ContactBookings } from './calendar/ContactBookings';
 
 const PANEL_TABS = ['Ringkasan', 'Profil', 'Transaksi', 'Aktivitas'] as const;
@@ -227,20 +227,23 @@ export function ContactPanel({ contactId, conversationId }: { contactId: string;
         <div className="mt-2 flex items-center gap-2 text-xs">
           {c.consentStatus === 'opted_in' ? (
             <span className="inline-flex items-center gap-1 text-emerald-700"><ShieldCheck size={14} /> Setuju menerima pesan promosi</span>
+          ) : c.transactionalOptOut ? (
+            <span className="inline-flex items-center gap-1 text-red-600"><ShieldOff size={14} /> Berhenti dari semua pesan otomatis (STOP)</span>
           ) : c.consentStatus === 'opted_out' ? (
-            <span className="inline-flex items-center gap-1 text-red-600"><ShieldOff size={14} /> Berhenti berlangganan (STOP)</span>
+            <span className="inline-flex items-center gap-1 text-red-600"><ShieldOff size={14} /> Berhenti dari promosi</span>
           ) : (
             <span className="text-slate-400">Persetujuan promosi belum diketahui</span>
           )}
           <select
             className="ml-auto rounded border border-slate-200 bg-white px-1 py-0.5 text-[11px]"
-            value={c.consentStatus}
-            onChange={(e) => patch.mutate({ consentStatus: e.target.value as ContactDetail['consentStatus'] })}
-            title="Ubah status persetujuan (tercatat)"
+            value={c.transactionalOptOut ? 'all' : c.consentStatus}
+            onChange={(e) => patch.mutate(e.target.value === 'all' ? { consentStatus: 'opted_out', transactionalOptOut: true } : { consentStatus: e.target.value as ContactDetail['consentStatus'], transactionalOptOut: false })}
+            title="Berhenti promosi: pesanan & tagihan tetap dikirim. Berhenti total: semua pesan otomatis dan ERP diblokir, kecuali kode OTP yang diminta pelanggan; staf tetap bisa membalas chat."
           >
             <option value="unknown">Belum diketahui</option>
             <option value="opted_in">Setuju (opt-in)</option>
-            <option value="opted_out">Berhenti (opt-out)</option>
+            <option value="opted_out">Berhenti promosi</option>
+            <option value="all">Berhenti total</option>
           </select>
         </div>
       </Section>

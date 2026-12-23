@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, or, sql, type SQL } from 'dri
 import { z } from 'zod';
 import { campaignRecipients, campaigns, contactTags, contacts, conversations, deals, messageTemplates, messages, orders, pipelineStages, pipelines, tags, tickets } from '@omni/db';
 import { RELATION_TYPES, SALUTATIONS, TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES } from '@omni/shared';
-import { loadAccessibleConversation, visibleChannelIds } from '../auth.ts';
+import { visibleChannelIds } from '../auth.ts';
 import { db } from '../context.ts';
 import { emitToWorkspace } from '../realtime.ts';
 import { markOrderPaid } from '../routes/crm-plus.ts';
@@ -14,6 +14,7 @@ import { markActor } from '../services/notifications.ts';
 import { calculateCost, rajaongkirCfg, resolveDestination } from '../services/rajaongkir.ts';
 import { assertContactAccess, contactScope, conversationScope, ownerScope } from '../services/scope.ts';
 import { createTicket } from '../services/tickets.ts';
+import { contactAmbiguous, liveContact, loadConversation, matchContacts, ownChannel } from './access.ts';
 import { ApiError, invalid, notFound, offsetOf, pageQuery, paged, route, type Ctx } from './core.ts';
 import { Broadcast, Contact, Deal, Ok, Order, Pipeline, Stage, Template, Ticket, broadcastOut, contactsOut, dealOut, int, ordersOut, pipelineOut, stageOut, str, templateOut, ticketOut, ts, uuid } from './entities.ts';
 import { phoneIn, search, setTags } from './messaging.ts';
@@ -24,7 +25,6 @@ const extId = z.string().trim().min(1).max(128).describe('ID di sistem Anda (uni
 const rupiah = z.number().int().min(0).max(2_000_000_000).describe('Rupiah penuh, tanpa desimal');
 
 // ── Kontak ───────────────────────────────────────────────────────────────────
-const liveContact = (ws: string) => [eq(contacts.workspaceId, ws), isNull(contacts.mergedIntoId), isNull(contacts.deletedAt), eq(contacts.isGroup, false)];
 async function ownContact(c: Ctx<any, any, any>, id: string) {
   const [row] = await db.select().from(contacts).where(and(eq(contacts.id, id), ...liveContact(c.ws), await contactScope(c.actor)));
   if (!row) throw notFound('Kontak');
@@ -39,7 +39,7 @@ const addressOf = ({ country_code, region_code, postal_code, ...a }: z.output<ty
 
 const contactFields = {
   external_id: extId.nullable().optional(), name: z.string().trim().min(1).max(120).optional().meta({ example: 'Budi Santoso' }), phone_e164: phoneIn.nullable().optional(), email: z.email().nullable().optional().meta({ example: 'budi@contoh.co.id' }), company: z.string().trim().max(120).nullable().optional().meta({ example: 'Toko Maju Jaya' }),
-  salutation: z.enum(SALUTATIONS).nullable().optional(), source: z.string().trim().max(60).optional().meta({ example: 'form-web' }), consent: z.enum(['opted_in', 'opted_out']).optional().describe('Isi `opted_in` hanya bila Anda punya bukti persetujuan'), tags: z.array(z.string().trim().min(1).max(40)).max(20).optional().describe('Mengganti seluruh tag'),
+  salutation: z.enum(SALUTATIONS).nullable().optional(), source: z.string().trim().max(60).optional().meta({ example: 'form-web' }), consent: z.enum(['opted_in', 'opted_out']).optional().describe('Isi `opted_in` hanya bila Anda punya bukti persetujuan'), transactional_opt_out: z.boolean().optional().describe('true = berhenti total (semua pesan otomatis & ERP). `consent: opted_in` tidak membatalkannya; kirim false secara tegas'), tags: z.array(z.string().trim().min(1).max(40)).max(20).optional().describe('Mengganti seluruh tag'),
   custom_fields: z.record(z.string().max(60), z.unknown()).optional().describe('Kunci dari GET /contact-fields'), address: AddressIn.optional().describe('Alamat terstruktur Indonesia'),
 };
 const ContactBody = z.strictObject(contactFields);
@@ -50,10 +50,10 @@ async function createContact(c: Ctx<any, any, any>, b: ContactIn) {
   c.need('contacts.create');
   const ch = normalizeChannels({ phone: b.phone_e164, email: b.email });
   if (!ch.phone && !ch.email && !b.external_id) throw invalid('Isi minimal satu pengenal: phone_e164, email, atau external_id');
-  const dup = await matchContact(c.ws, b);
+  const dup = await matchContact(c, b);
   if (dup) throw new ApiError(409, 'conflict', 'Kontak dengan pengenal ini sudah ada. Gunakan POST /contacts/upsert untuk memperbaruinya.', { contact_id: dup.id });
   const attrs = await writeAttrs({ customAttrs: {}, countryCode: null, regionCode: null, postalCode: null }, b.custom_fields, b.address && addressOf(b.address));
-  const [row] = await db.insert(contacts).values({ workspaceId: c.ws, externalId: b.external_id ?? null, name: b.name ?? null, ...ch, company: b.company ?? null, salutation: b.salutation ?? null, source: b.source ?? 'api', ownerUserId: c.actor.dataScope === 'workspace' ? null : c.actor.id, verificationStatus: 'verified', ...attrs, ...consentCols(b.consent) }).returning();
+  const [row] = await db.insert(contacts).values({ workspaceId: c.ws, externalId: b.external_id ?? null, name: b.name ?? null, ...ch, company: b.company ?? null, salutation: b.salutation ?? null, source: b.source ?? 'api', ownerUserId: c.actor.dataScope === 'workspace' ? null : c.actor.id, verificationStatus: 'verified', ...attrs, ...consentCols(b.consent), ...(b.transactional_opt_out !== undefined ? { transactionalOptOut: b.transactional_opt_out } : {}) }).returning();
   if (b.tags) await setTags(c.ws, row!.id, b.tags);
   return row!.id;
 }
@@ -63,18 +63,22 @@ async function updateContact(c: Ctx<any, any, any>, cur: typeof contacts.$inferS
   const attrs = b.custom_fields || b.address ? await writeAttrs(cur, b.custom_fields, b.address && addressOf(b.address)) : {};
   const set = {
     ...(b.external_id !== undefined ? { externalId: b.external_id } : {}), ...(b.name !== undefined ? { name: b.name } : {}), ...(b.phone_e164 !== undefined ? { phone: ch.phone } : {}), ...(b.email !== undefined ? { email: ch.email } : {}), ...(b.company !== undefined ? { company: b.company } : {}),
-    ...(b.salutation !== undefined ? { salutation: b.salutation } : {}), ...(b.source !== undefined ? { source: b.source } : {}), ...attrs, ...consentCols(b.consent),
+    ...(b.salutation !== undefined ? { salutation: b.salutation } : {}), ...(b.source !== undefined ? { source: b.source } : {}), ...attrs, ...consentCols(b.consent), ...(b.transactional_opt_out !== undefined ? { transactionalOptOut: b.transactional_opt_out } : {}),
   };
   if (Object.keys(set).length) await db.update(contacts).set(set).where(eq(contacts.id, cur.id));
   if (b.tags) await setTags(c.ws, cur.id, b.tags);
   emitToWorkspace(c.ws, 'contact:update', { id: cur.id });
 }
-/** Urutan kepercayaan: external_id → nomor → email. */
-async function matchContact(ws: string, b: Pick<ContactIn, 'external_id' | 'phone_e164' | 'email'>) {
-  for (const cond of [b.external_id ? eq(contacts.externalId, b.external_id) : null, b.phone_e164 ? eq(contacts.phone, b.phone_e164.slice(1)) : null, b.email ? sql`lower(${contacts.email}) = ${b.email.toLowerCase()}` : null]) {
-    if (!cond) continue;
-    const [row] = await db.select().from(contacts).where(and(...liveContact(ws), cond)).orderBy(asc(contacts.createdAt)).limit(1);
-    if (row) return row;
+/** Urutan kepercayaan: external_id → nomor → email. Lebih dari satu kontak = ditolak, bukan ditebak (ADR-0050). */
+async function matchContact(c: Ctx<any, any, any>, b: Pick<ContactIn, 'external_id' | 'phone_e164' | 'email'>) {
+  const load = async (cond: SQL) => (await db.select().from(contacts).where(and(...liveContact(c.ws), cond)).limit(1))[0];
+  const byExternal = b.external_id ? await load(eq(contacts.externalId, b.external_id)) : undefined;
+  if (byExternal) return byExternal;
+  for (const by of [b.phone_e164 ? { phone: b.phone_e164.slice(1) } : null, b.email ? { email: b.email } : null]) {
+    if (!by) continue;
+    const m = await matchContacts(c.actor, by);
+    if (m.ambiguous) throw contactAmbiguous(m);
+    if (m.ids[0]) return (await load(eq(contacts.id, m.ids[0]))) ?? null;
   }
   return null;
 }
@@ -96,10 +100,10 @@ route({
 });
 route({ method: 'POST', path: '/contacts', operationId: 'createContact', tag: 'Kontak', scope: 'contacts:write', status: 201, idempotent: true, summary: 'Buat kontak', description: 'Isi minimal satu pengenal: `phone_e164`, `email`, atau `external_id`. Bila sudah ada, respons 409 menyertakan `contact_id`.', body: ContactBody, example: { external_id: 'CUST-0091', name: 'Budi Santoso', phone_e164: '+6281234567890', email: 'budi@contoh.co.id', company: 'Toko Maju Jaya', tags: ['Reseller'] }, data: Contact, handler: async (c) => contactOne(c, await createContact(c, c.body)) });
 route({
-  method: 'POST', path: '/contacts/upsert', operationId: 'upsertContact', tag: 'Kontak', scope: 'contacts:write', idempotent: true, summary: 'Buat atau perbarui kontak', description: 'Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui.', body: ContactBody,
+  method: 'POST', path: '/contacts/upsert', operationId: 'upsertContact', tag: 'Kontak', scope: 'contacts:write', idempotent: true, summary: 'Buat atau perbarui kontak', description: 'Mencocokkan berurutan: `external_id`, `phone_e164`, lalu `email`. Bila ditemukan, hanya field yang dikirim yang diperbarui. Bila nomor/email dipakai lebih dari satu kontak: 409 `contact_ambiguous` beserta kandidatnya.', body: ContactBody,
   example: { phone_e164: '+6281234567890', name: 'Budi Santoso', source: 'form-web', custom_fields: { kota: 'Bandung' }, consent: 'opted_in' }, data: z.object({ created: z.boolean().meta({ example: false }), contact: Contact }),
   handler: async (c) => {
-    const found = await matchContact(c.ws, c.body);
+    const found = await matchContact(c, c.body);
     if (!found) return { created: true, contact: await contactOne(c, await createContact(c, c.body)) };
     await assertContactAccess(c.actor, found.id);
     await updateContact(c, found, c.body);
@@ -167,7 +171,7 @@ route({
   handler: async (c) => {
     c.need('tickets.manage'); const b = c.body;
     await freeExternal(c, tickets, b.external_id);
-    const contactId = b.conversation_id ? (await loadAccessibleConversation(c.actor, b.conversation_id)).contactId : b.contact_id ? (await ownContact(c, b.contact_id)).id : null;
+    const contactId = b.conversation_id ? (await loadConversation(c.actor, b.conversation_id)).contactId : b.contact_id ? (await ownContact(c, b.contact_id)).id : null;
     if (b.conversation_id && b.contact_id && b.contact_id !== contactId) throw invalid('contact_id bukan kontak percakapan ini', 'contact_id');
     if (b.assignee_id) await ownUser(c.ws, b.assignee_id);
     const t = await createTicket({ workspaceId: c.ws, conversationId: b.conversation_id, contactId, title: b.title, description: b.description, category: b.category, priority: b.priority, assigneeId: b.assignee_id ?? null, source: 'manual', actor: { id: c.actor.id, name: c.actor.name } });
@@ -199,7 +203,7 @@ route({
   method: 'POST', path: '/orders', operationId: 'createOrder', tag: 'Pesanan', scope: 'orders:write', status: 201, idempotent: true, summary: 'Buat pesanan', description: 'Item bisa merujuk produk (`product_id`/`variant_id`, harga dari katalog) atau ditulis bebas (`name` + `price`).',
   body: z.strictObject({ contact_id: z.uuid(), conversation_id: z.uuid().optional(), items: z.array(z.strictObject({ product_id: z.uuid().optional(), variant_id: z.uuid().optional(), name: z.string().trim().min(1).max(200).optional(), price: rupiah.optional(), quantity: z.number().int().min(1).max(10_000) }).refine((i) => i.product_id || i.variant_id || (i.name && i.price !== undefined), 'Isi product_id/variant_id, atau name dan price')).min(1).max(100), discount: rupiah.default(0), shipping: rupiah.default(0), notes: z.string().max(2000).optional(), status: z.enum(['draft', 'confirmed']).default('draft'), due_date: z.iso.date().optional(), shipping_address: AddressIn.optional(), external_id: extId.optional() }),
   example: { contact_id: '0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10', items: [{ name: 'Kopi Arabika 1 kg', price: 150000, quantity: 2 }], shipping: 18000, status: 'confirmed', external_id: 'SO-10021' }, data: Order,
-  handler: async (c) => { const b = c.body; await freeExternal(c, orders, b.external_id); await ownContact(c, b.contact_id); if (b.conversation_id) await loadAccessibleConversation(c.actor, b.conversation_id); const o = await c.internal<{ id: string }>('POST', '/orders', { contactId: b.contact_id, conversationId: b.conversation_id, items: b.items.map((i) => ({ productId: i.product_id, variantId: i.variant_id, name: i.name, price: i.price, qty: i.quantity })), discount: b.discount, shipping: b.shipping, notes: b.notes, status: b.status, dueDate: b.due_date, shippingAddress: b.shipping_address && addressOf(b.shipping_address) }); if (b.external_id) await db.update(orders).set({ externalId: b.external_id }).where(eq(orders.id, o.id)); return orderOne(c, o.id); },
+  handler: async (c) => { const b = c.body; await freeExternal(c, orders, b.external_id); await ownContact(c, b.contact_id); if (b.conversation_id) await loadConversation(c.actor, b.conversation_id); const o = await c.internal<{ id: string }>('POST', '/orders', { contactId: b.contact_id, conversationId: b.conversation_id, items: b.items.map((i) => ({ productId: i.product_id, variantId: i.variant_id, name: i.name, price: i.price, qty: i.quantity })), discount: b.discount, shipping: b.shipping, notes: b.notes, status: b.status, dueDate: b.due_date, shippingAddress: b.shipping_address && addressOf(b.shipping_address) }); if (b.external_id) await db.update(orders).set({ externalId: b.external_id }).where(eq(orders.id, o.id)); return orderOne(c, o.id); },
 });
 route({ method: 'GET', path: '/orders/:id', operationId: 'getOrder', tag: 'Pesanan', scope: 'orders:read', summary: 'Detail pesanan', description: 'Satu pesanan beserta itemnya.', data: Order, handler: async (c) => { c.need('orders.view'); return orderOne(c, c.params.id!); } });
 route({ method: 'PATCH', path: '/orders/:id', operationId: 'updateOrder', tag: 'Pesanan', scope: 'orders:write', summary: 'Ubah pesanan', description: 'Status mengikuti alur pesanan (mis. `confirmed` → `cancelled`). Diskon dan ongkir hanya bisa diubah saat draft. Untuk pembayaran gunakan `/confirm-payment`.', body: z.strictObject({ status: z.enum(['confirmed', 'shipped', 'completed', 'cancelled']).optional(), notes: z.string().max(2000).nullable().optional(), discount: rupiah.optional(), shipping: rupiah.optional(), due_date: z.iso.date().nullable().optional(), external_id: extId.nullable().optional() }).refine((b) => Object.keys(b).length, 'Tidak ada perubahan'), example: { status: 'shipped', notes: 'Resi JNE 0123456789' }, data: Order, handler: async (c) => { const b = c.body; await orderOne(c, c.params.id!); await freeExternalFor(c, orders, c.params.id!, b.external_id); await c.internal('PATCH', `/orders/${c.params.id}`, { status: b.status, notes: b.notes, discount: b.discount, shipping: b.shipping, dueDate: b.due_date }); if (b.external_id !== undefined) await db.update(orders).set({ externalId: b.external_id }).where(eq(orders.id, c.params.id!)); return orderOne(c, c.params.id!); } });
@@ -228,9 +232,10 @@ async function ownBroadcast(c: Ctx<any, any, any>) {
   c.need('campaigns.view');
   const [b] = await db.select().from(campaigns).where(and(eq(campaigns.id, c.params.id!), eq(campaigns.workspaceId, c.ws)));
   if (!b) throw notFound('Broadcast');
+  await ownChannel(c.actor, b.channelId);
   return b;
 }
-route({ method: 'GET', path: '/broadcasts', operationId: 'listBroadcasts', tag: 'Broadcast', scope: 'broadcasts:read', summary: 'Daftar broadcast', description: 'Broadcast terbaru lebih dulu.', query: z.strictObject({ ...pageQuery, status: z.enum(['draft', 'scheduled', 'running', 'paused', 'completed', 'cancelled']).optional() }), data: Broadcast, paginated: true, handler: async (c) => { c.need('campaigns.view'); const where = and(eq(campaigns.workspaceId, c.ws), c.query.status ? eq(campaigns.status, c.query.status) : undefined); const [rows, [n]] = await Promise.all([db.select().from(campaigns).where(where).orderBy(desc(campaigns.createdAt)).limit(c.query.limit).offset(offsetOf(c.query)), db.select({ n: total }).from(campaigns).where(where)]); return paged(rows.map(broadcastOut), c.query, n!.n); } });
+route({ method: 'GET', path: '/broadcasts', operationId: 'listBroadcasts', tag: 'Broadcast', scope: 'broadcasts:read', summary: 'Daftar broadcast', description: 'Broadcast terbaru lebih dulu.', query: z.strictObject({ ...pageQuery, status: z.enum(['draft', 'scheduled', 'running', 'paused', 'completed', 'cancelled']).optional() }), data: Broadcast, paginated: true, handler: async (c) => { c.need('campaigns.view'); const ids = await visibleChannelIds(c.actor); const where = and(eq(campaigns.workspaceId, c.ws), inArray(campaigns.channelId, ids.length ? ids : NONE), c.query.status ? eq(campaigns.status, c.query.status) : undefined); const [rows, [n]] = await Promise.all([db.select().from(campaigns).where(where).orderBy(desc(campaigns.createdAt)).limit(c.query.limit).offset(offsetOf(c.query)), db.select({ n: total }).from(campaigns).where(where)]); return paged(rows.map(broadcastOut), c.query, n!.n); } });
 const Audience = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('contacts'), tag_ids: z.array(z.uuid()).default([]), lead_status_ids: z.array(z.uuid()).default([]), stage_ids: z.array(z.uuid()).default([]) }),
   z.strictObject({ type: z.literal('segment'), segment_id: z.uuid() }),
@@ -240,6 +245,7 @@ route({
   method: 'POST', path: '/broadcasts', operationId: 'createBroadcast', tag: 'Broadcast', scope: 'broadcasts:write', status: 201, idempotent: true, summary: 'Buat broadcast (draft)', description: 'Selalu dibuat sebagai draft; kirim lewat `/schedule`. Aturan persetujuan, jam tenang, jeda, dan batas harian sama dengan aplikasi.',
   body: z.strictObject({ name: z.string().trim().min(1).max(120), channel_id: z.uuid(), category: z.enum(['marketing', 'transactional']).default('marketing'), text: z.string().max(4096).default(''), template: z.strictObject({ id: z.uuid(), params: z.array(z.string().max(500)).max(20).default([]) }).optional(), daily_cap: z.number().int().min(1).max(10_000).default(200), respect_quiet_hours: z.boolean().default(true), audience: Audience }),
   example: { name: 'Promo Akhir Tahun', channel_id: '0b1f7c52-6d0e-4b7a-9a34-2f1c8e5d7a10', text: 'Halo {{nama}}, ada diskon 20% sampai 31 Desember.', audience: { type: 'recipients', recipients: [{ phone_e164: '+6281234567890', name: 'Budi Santoso' }], consent_attestation: true } }, data: Broadcast.extend({ recipients: int(1) }),
+  authorize: async (c) => { await ownChannel(c.actor, c.body.channel_id); },
   handler: async (c) => { const b = c.body; const a = b.audience; const r = await c.internal<typeof campaigns.$inferSelect & { recipients: number }>('POST', '/campaigns', { name: b.name, channelId: b.channel_id, category: b.category, body: b.text, template: b.template ?? null, dailyCap: b.daily_cap, respectQuietHours: b.respect_quiet_hours, audience: a.type === 'contacts' ? { type: 'contacts', tagIds: a.tag_ids, leadStatusIds: a.lead_status_ids, stageIds: a.stage_ids } : a.type === 'segment' ? { type: 'segment', segmentId: a.segment_id } : { type: 'rows', addressColumn: 'telepon', nameColumn: 'nama', consentAttestation: a.consent_attestation, rows: a.recipients.map((x) => ({ ...x.variables, telepon: x.phone_e164, nama: x.name ?? '' })) } }); return { ...broadcastOut(r), recipients: r.recipients }; },
 });
 route({ method: 'GET', path: '/broadcasts/:id', operationId: 'getBroadcast', tag: 'Broadcast', scope: 'broadcasts:read', summary: 'Detail broadcast', description: 'Satu broadcast.', data: Broadcast, handler: async (c) => broadcastOut(await ownBroadcast(c)) });

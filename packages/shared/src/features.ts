@@ -268,6 +268,11 @@ export const FEATURES: FeatureDef[] = [
     caps: { audit: AUDIT('integrations.ts'), notifications: N('belum ada peristiwa notifikasi'), config: yes('kuota API publik', 'packages/shared/src/settings.ts', "group: 'api'") },
   },
   {
+    id: 'erp-panel', label: 'Panel ERP di chat (ClickERP)', kind: 'module', adr: '0051', perms: [], routes: ['erp-panel.ts'], pages: ['ErpSettings.tsx'],
+    menu: [{ to: '/settings/erp', perm: 'developers.manage' }], tables: [],
+    caps: { audit: AUDIT('erp-panel.ts'), notifications: N('data dibaca langsung saat panel dibuka; tidak ada peristiwa yang disimpan'), config: N('tidak ada parameter tuning selain sambungan') },
+  },
+  {
     id: 'governance', label: 'Tata kelola data (Sampah, retensi, audit)', kind: 'module', adr: '0023', perms: ['governance'], routes: ['governance.ts'], pages: ['Governance.tsx'],
     menu: [{ to: '/settings/trash', perm: 'governance.trash_view' }, { to: '/settings/audit', perm: 'governance.audit' }],
     tables: ['governance_settings', 'audit_logs'],

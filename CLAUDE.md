@@ -20,6 +20,7 @@ Bahasa proyek: Indonesia, untuk UI, dokumen, komentar kode, dan pesan commit. At
 npm run typecheck
 npm run test:api-v1        # API publik; butuh API berjalan dan WEBHOOK_EGRESS_MODE=open
 npm run test:web
+npm run test:erp-panel     # panel ClickERP dengan server tiruan; butuh API berjalan dan ERP_PANEL_PRIVATE_HOSTS=127.0.0.1
 npm test                   # semua; butuh API berjalan
 npm run generate:openapi   # setelah mengubah endpoint, skema, scope, atau event
 ```
@@ -48,6 +49,11 @@ Di komputer pengembang, menyimpan berkas di `packages/*` me-restart gateway What
 - Selalu lewat `services/handover.ts`. Jangan menulis catatan handover sendiri.
 - Alasan baru: tambahkan kode di `HANDOVER_REASONS` (`packages/shared/src/handover.ts`). Kode dipilih oleh aturan, bukan model.
 - Pil dan kartu tidak boleh terkirim ke pelanggan. Selama serah terima aktif, AI tidak membalas.
+
+## Panel ERP di chat
+
+- Data ClickERP tidak boleh masuk tabel, log, atau audit. Field baru ditambahkan di [kontrak](docs/clickerp_panel_contract.md), lalu di `services/clickerp-panel.ts`; yang tidak disebut di sana dibuang.
+- Identitas selalu dari sesi, hak selalu dari ClickERP. Jangan menebak peran dari Omni CRM.
 
 ## Selalu
 

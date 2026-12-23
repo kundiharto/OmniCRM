@@ -87,7 +87,7 @@ Macro mengisi nama pelanggan dan pesanan terakhir, lalu menjalankan aksi berurut
 - **Anti-spam tanpa AI:** tautan berbahaya, banjir pesan, dan kata yang disamarkan ditahan sebelum masuk inbox.
 - **Izin rinci:** peran kustom, divisi bertingkat, batas data per tim, dan penyamaran nomor atau email.
 - **Kredensial terenkripsi,** 2FA, dan audit log yang tidak bisa diubah.
-- **Privasi pelanggan:** promosi hanya ke yang setuju, STOP menghentikan semua kiriman promosi, dan data kontak bisa dianonimkan.
+- **Privasi pelanggan:** promosi hanya ke yang setuju, STOP menghentikan semua pesan otomatis kecuali kode OTP (STOP PROMO hanya promosi), dan data kontak bisa dianonimkan.
 
 ## Satu pesan masuk, apa yang terjadi?
 

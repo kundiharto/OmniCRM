@@ -14,7 +14,7 @@ const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => inf
 const when = (s: string) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 const small = 'min-h-8 px-2.5 py-1 text-xs max-md:min-h-10';
 
-const LEGACY_SCOPES: Record<string, string> = { 'groups:read': 'Baca grup', 'groups:write': 'Kirim ke grup', 'numbers:check': 'Cek nomor WhatsApp', 'otp:send': 'Kirim OTP', 'tasks:read': 'Baca tugas', 'bookings:read': 'Baca booking' };
+const LEGACY_SCOPES: Record<string, string> = { 'groups:read': 'Baca grup', 'groups:write': 'Kirim ke grup', 'numbers:check': 'Cek nomor WhatsApp', 'tasks:read': 'Baca tugas', 'bookings:read': 'Baca booking' };
 const scopeLabel = (s: string) => API_V1_SCOPES[s as ApiV1Scope] ?? LEGACY_SCOPES[s] ?? s;
 /** Titik awal agar tidak perlu mencentang satu per satu */
 export const KEY_PRESETS: { label: string; scopes: ApiV1Scope[] }[] = [
@@ -23,12 +23,15 @@ export const KEY_PRESETS: { label: string; scopes: ApiV1Scope[] }[] = [
   { label: 'Channel sendiri', scopes: ['channels:read', 'channels:manage', 'messages:read', 'messages:send', 'webhooks:manage'] },
   { label: 'Laporan (baca saja)', scopes: ['contacts:read', 'conversations:read', 'deals:read', 'orders:read', 'tickets:read', 'broadcasts:read', 'analytics:read'] },
 ];
+/** Kunci integrasi (ADR-0050): cukup untuk memetakan user, mengirim, dan mencocokkan status */
+const INTEGRATION_SCOPES: ApiV1Scope[] = ['directory:read', 'messages:send', 'messages:read', 'conversations:read', 'contacts:read', 'contacts:write'];
+const secretExtra = (r: { clientId?: string | null; assertionSecret?: string }) => (r.assertionSecret ? [{ label: 'Client ID (iss)', value: r.clientId ?? '' }, { label: 'Rahasia tanda tangan', value: r.assertionSecret }] : undefined);
 
-interface ApiKey { id: string; name: string; prefix: string; scopes: string[]; ipAllowlist: string[]; rateLimitPerMinute: number; expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null }
+interface ApiKey { id: string; name: string; prefix: string; scopes: string[]; ipAllowlist: string[]; rateLimitPerMinute: number; expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null; actorMode: 'creator' | 'assertion'; clientId: string | null }
 interface Hook { id: string; url: string; description: string | null; events: string[]; active: boolean; disabled_reason: string | null }
 interface LegacyHook { id: string; url: string; events: string[]; active: boolean; disabledReason: string | null }
 interface Delivery { id: string; url: string; event: string; status: 'pending' | 'delivered' | 'failed'; attempts: number; response_status: number | null; latency_ms: number | null; response_body: string | null; error: string | null; payload: unknown; replay_of: string | null; created_at: string }
-type Shown = { title: string; value: string; hint: string };
+type Shown = { title: string; value: string; hint: string; extra?: { label: string; value: string }[] };
 
 const TABS = [['keys', 'API key'], ['webhooks', 'Webhook'], ['deliveries', 'Riwayat pengiriman'], ['requests', 'Log permintaan']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -70,6 +73,13 @@ export function DeveloperTab() {
           <p className="mb-2 text-sm text-slate-700">{shown.hint}</p>
           <code className="block break-all rounded-lg bg-slate-100 p-3 text-xs">{shown.value}</code>
           <button className="btn-primary mt-3 w-full" onClick={() => copy(shown.value)}><Copy size={14} /> Salin</button>
+          {shown.extra?.map((x) => (
+            <div key={x.label} className="mt-4">
+              <p className="label">{x.label}</p>
+              <code className="block break-all rounded-lg bg-slate-100 p-3 text-xs">{x.value}</code>
+              <button className={`btn-outline mt-2 ${small}`} onClick={() => copy(x.value)}><Copy size={13} /> Salin</button>
+            </div>
+          ))}
         </Modal>
       )}
     </>
@@ -89,8 +99,8 @@ function Keys({ onNew, onShow }: { onNew: () => void; onShow: (s: Shown) => void
   const qc = useQueryClient();
   const keys = useQuery({ queryKey: ['api-keys'], queryFn: () => api<{ keys: ApiKey[] }>('/api-keys') });
   const act = useMutation({
-    mutationFn: (p: { id: string; a: 'revoke' | 'rotate' }) => api<{ key?: string }>(p.a === 'revoke' ? `/api-keys/${p.id}` : `/api-keys/${p.id}/rotate`, { method: p.a === 'revoke' ? 'DELETE' : 'POST' }),
-    onSuccess: (r) => (r.key && onShow({ title: 'API key pengganti', value: r.key, hint: 'Salin sekarang. Kunci ini hanya ditampilkan sekali, dan kunci lama sudah tidak berlaku.' }), void qc.invalidateQueries({ queryKey: ['api-keys'] })),
+    mutationFn: (p: { id: string; a: 'revoke' | 'rotate' }) => api<{ key?: string; clientId?: string | null; assertionSecret?: string }>(p.a === 'revoke' ? `/api-keys/${p.id}` : `/api-keys/${p.id}/rotate`, { method: p.a === 'revoke' ? 'DELETE' : 'POST' }),
+    onSuccess: (r) => (r.key && onShow({ title: 'API key pengganti', value: r.key, hint: 'Salin sekarang. Kunci ini hanya ditampilkan sekali, dan kunci lama sudah tidak berlaku.', extra: secretExtra(r) }), void qc.invalidateQueries({ queryKey: ['api-keys'] })),
     onError: toastError,
   });
   return (
@@ -103,13 +113,13 @@ function Keys({ onNew, onShow }: { onNew: () => void; onShow: (s: Shown) => void
           return (
             <div key={k.id} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
               <div className="min-w-0 flex-1 basis-64">
-                <div className="flex flex-wrap items-center gap-2"><b className="font-medium">{k.name}</b><span className={`badge ${tone}`}>{label}</span><code className="text-xs text-slate-500">{k.prefix}…</code></div>
+                <div className="flex flex-wrap items-center gap-2"><b className="font-medium">{k.name}</b><span className={`badge ${tone}`}>{label}</span>{k.actorMode === 'assertion' && <span className="badge tone-sky" title={`Client ID: ${k.clientId}`}>Integrasi: atas nama user</span>}<code className="text-xs text-slate-500">{k.prefix}…</code></div>
                 <div className="mt-1 text-xs text-slate-600" title={k.scopes.map(scopeLabel).join('\n')}>{k.scopes.join(', ')}</div>
                 <div className="mt-1 text-xs text-slate-500">{k.rateLimitPerMinute}/menit · {k.lastUsedAt ? `terakhir dipakai ${when(k.lastUsedAt)}` : 'belum dipakai'}{k.expiresAt ? ` · berlaku sampai ${new Date(k.expiresAt).toLocaleDateString('id-ID')}` : ''}{k.ipAllowlist.length ? ` · IP: ${k.ipAllowlist.join(', ')}` : ''}</div>
               </div>
               {!k.revokedAt && (
                 <div className="flex gap-1">
-                  <button className={`btn-ghost ${small}`} disabled={act.isPending} onClick={() => confirm(`Ganti kunci "${k.name}"? Kunci lama langsung berhenti berlaku.`) && act.mutate({ id: k.id, a: 'rotate' })}><RefreshCw size={13} /> Ganti</button>
+                  <button className={`btn-ghost ${small}`} disabled={act.isPending} onClick={() => confirm(`Ganti kunci "${k.name}"? Kunci lama${k.actorMode === 'assertion' ? ' dan rahasia tanda tangannya' : ''} langsung berhenti berlaku.`) && act.mutate({ id: k.id, a: 'rotate' })}><RefreshCw size={13} /> Ganti</button>
                   <button className={`btn-ghost text-red-600 ${small}`} disabled={act.isPending} onClick={() => confirm(`Cabut kunci "${k.name}"? Aplikasi yang memakainya akan berhenti terhubung.`) && act.mutate({ id: k.id, a: 'revoke' })}>Cabut</button>
                 </div>
               )}
@@ -125,19 +135,28 @@ function NewKey({ onClose, onShow }: { onClose: () => void; onShow: (s: Shown) =
   const qc = useQueryClient();
   const meta = useQuery({ queryKey: ['api-keys'], queryFn: () => api<{ scopes: string[]; defaultRateLimit: number; keys: ApiKey[] }>('/api-keys') });
   const [name, setName] = useState('');
+  const [mode, setMode] = useState<'creator' | 'assertion'>('creator');
   const [sel, setSel] = useState<string[]>(KEY_PRESETS[0]!.scopes);
   const [days, setDays] = useState('90');
   const [rate, setRate] = useState('');
   const [ips, setIps] = useState('');
   const create = useMutation({
-    mutationFn: () => api<{ key: string }>('/api-keys', { body: { name: name.trim(), scopes: sel, ipAllowlist: ips.split(/[\s,]+/).filter(Boolean), ...(rate ? { rateLimitPerMinute: Number(rate) } : {}), expiresInDays: days ? Number(days) : null } }),
-    onSuccess: (r) => (void qc.invalidateQueries({ queryKey: ['api-keys'] }), onClose(), onShow({ title: 'API key baru', value: r.key, hint: 'Salin dan simpan sekarang. Kunci ini hanya ditampilkan sekali.' })),
+    mutationFn: () => api<{ key: string; clientId?: string | null; assertionSecret?: string }>('/api-keys', { body: { name: name.trim(), actorMode: mode, scopes: sel, ipAllowlist: ips.split(/[\s,]+/).filter(Boolean), ...(rate ? { rateLimitPerMinute: Number(rate) } : {}), expiresInDays: days ? Number(days) : null } }),
+    onSuccess: (r) => (void qc.invalidateQueries({ queryKey: ['api-keys'] }), onClose(), onShow({ title: 'API key baru', value: r.key, hint: 'Salin dan simpan sekarang. Kunci ini hanya ditampilkan sekali.', extra: secretExtra(r) })),
     onError: toastError,
   });
   return (
     <Modal title="Buat API key" onClose={onClose} width="max-w-xl">
       <form className="space-y-4" onSubmit={(e) => (e.preventDefault(), create.mutate())}>
         <div><label className="label" htmlFor="k-name">Nama aplikasi</label><input id="k-name" className="input" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="mis. Toko online" /></div>
+        <fieldset>
+          <legend className="label">Bertindak sebagai</legend>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={mode === 'creator'} className={`${mode === 'creator' ? 'btn-primary' : 'btn-outline'} ${small}`} onClick={() => (setMode('creator'), setSel(KEY_PRESETS[0]!.scopes))}>Saya sendiri</button>
+            <button type="button" aria-pressed={mode === 'assertion'} className={`${mode === 'assertion' ? 'btn-primary' : 'btn-outline'} ${small}`} onClick={() => (setMode('assertion'), setSel(INTEGRATION_SCOPES))}>User yang sedang bekerja (ClickERP)</button>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-600">{mode === 'creator' ? 'Aplikasi memakai hak akses Anda di semua permintaan.' : 'Untuk ERP yang dipakai banyak staf. Tiap permintaan membawa bukti bertanda tangan, sehingga staf hanya bisa memakai inbox miliknya. Hanya admin penuh yang bisa membuatnya; simpan rahasianya di server ERP dan isi IP yang diizinkan.'}</p>
+        </fieldset>
         <fieldset>
           <legend className="label">Izin</legend>
           <div className="mb-2 flex flex-wrap gap-1.5">{KEY_PRESETS.map((p) => { const on = p.scopes.length === sel.length && p.scopes.every((s) => sel.includes(s)); return <button key={p.label} type="button" aria-pressed={on} className={`${on ? 'btn-primary' : 'btn-outline'} ${small}`} onClick={() => setSel(p.scopes)}>{p.label}</button>; })}</div>

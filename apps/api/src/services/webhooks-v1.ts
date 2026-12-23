@@ -11,11 +11,15 @@ import { encrypt, evaluatePolicy, newToken } from '@omni/server';
 import { WEBHOOK_V1_EVENT_KEYS, type HandoverReasonCode, type WebhookV1Event } from '@omni/shared';
 import { broadcastOut, contactsOut, conversationsOut, dealOut, e164, handoverOut, messageOut, ordersOut, ticketOut } from '../api-v1/entities.ts';
 import { HttpError, db, log } from '../context.ts';
+import { conversationUrl, replySummary, statusOut } from './api-status.ts';
 import { handoverRecords } from './handover.ts';
 import { V1_ATTEMPTS, webhookPolicy, webhookQueue } from './webhooks.ts';
 
 type Data = Record<string, unknown>;
-const envelope = (workspaceId: string, event: string, data: Data, at = new Date()) => ({ id: `evt_${randomUUID().replace(/-/g, '')}`, event, timestamp: at.toISOString(), workspace_id: workspaceId, data });
+const envelope = (workspaceId: string, event: string, data: Data, at = new Date()) => {
+  const id = `evt_${randomUUID().replace(/-/g, '')}`;
+  return { id, event_id: id, event, timestamp: at.toISOString(), workspace_id: workspaceId, data };
+};
 
 const subscribers = (ws: string, event: string) => db.select({ id: webhooks.id }).from(webhooks).where(and(eq(webhooks.workspaceId, ws), eq(webhooks.active, true), eq(webhooks.apiVersion, 'v1'), arrayOverlaps(webhooks.events, [event, '*'])));
 
@@ -67,7 +71,25 @@ export async function emitHandover(workspaceId: string, recordId: string, code: 
 }
 
 // ── Outbox ───────────────────────────────────────────────────────────────────
-async function load(event: string, id: string): Promise<Data | null> {
+/** Event aman untuk ERP (ADR-0050): hanya ID, waktu, status, dan penanda. Isi chat tidak pernah ikut. */
+async function loadSafe(event: string, id: string, extra: Data): Promise<Data | null | undefined> {
+  if (event.startsWith('message_status.')) {
+    const [r] = await db.select({ m: messages, contactId: conversations.contactId, externalId: contacts.externalId }).from(messages).innerJoin(conversations, eq(conversations.id, messages.conversationId)).innerJoin(contacts, eq(contacts.id, conversations.contactId)).where(eq(messages.id, id));
+    return r ? { ...statusOut(r.m), contact_id: r.contactId, contact_external_id: r.externalId, reply_summary: event === 'message_status.replied' ? await replySummary(r.m.repliedByMessageId) : null } : null;
+  }
+  if (event === 'contact.opt_out_changed') {
+    const [r] = await db.select().from(contacts).where(eq(contacts.id, id));
+    return r ? { contact_id: r.id, contact_external_id: r.externalId, phone_e164: e164(r.phone), marketing_opt_out: extra.level !== 'none', transactional_opt_out: extra.level === 'all' } : null;
+  }
+  if (event === 'conversation.handover_changed') {
+    const [r] = await db.select({ h: assignmentLog, contactId: conversations.contactId, channelId: conversations.channelId }).from(assignmentLog).innerJoin(conversations, eq(conversations.id, assignmentLog.conversationId)).where(eq(assignmentLog.id, id));
+    return r ? { handover_id: r.h.id, conversation_id: r.h.conversationId, conversation_url: conversationUrl(r.h.conversationId), inbox_id: r.channelId, contact_id: r.contactId, reason_code: r.h.reasonCode ?? 'ai_decision', assigned_user_id: r.h.toUserId, assigned_team_id: r.h.toTeamId, started_at: r.h.createdAt, ended_at: r.h.releasedAt } : null;
+  }
+  return undefined;
+}
+async function load(event: string, id: string, extra: Data): Promise<Data | null> {
+  const safe = await loadSafe(event, id, extra);
+  if (safe !== undefined) return safe;
   const kind = event.split('.')[0];
   if (kind === 'conversation') { const r = await db.select().from(conversations).where(eq(conversations.id, id)); return r[0] ? { conversation: (await conversationsOut(r))[0] } : null; }
   if (kind === 'contact') { const r = await db.select().from(contacts).where(eq(contacts.id, id)); return r[0] ? { contact: (await contactsOut(r))[0] } : null; }
@@ -90,7 +112,7 @@ export async function processOutbox(limit = 100) {
       if (COALESCE.has(b.event) && last.get(`${b.event}:${b.rowId}`) !== b.id) continue;
       const hooks = await subscribers(b.workspaceId, b.event);
       if (!hooks.length) continue;
-      const entity = await load(b.event, b.rowId);
+      const entity = await load(b.event, b.rowId, b.data as Data);
       if (!entity) continue;
       const payload = envelope(b.workspaceId, b.event, { ...entity, ...b.data }, b.createdAt);
       const rows = await tx.insert(webhookDeliveries).values(hooks.map((h) => ({ webhookId: h.id, event: b.event, payload }))).returning({ id: webhookDeliveries.id });

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { campaignRecipients, campaigns, contactTags, contacts, messages, segments, sequenceEnrollments, sequences, statusPosts } from '@omni/db';
 import { CHANNEL_CAPABILITIES } from '@omni/shared';
-import { visibleChannelIds, requirePerm } from '../auth.ts';
+import { visibleChannelIds, requirePerm, type AuthUser } from '../auth.ts';
 import { HttpError, db, hintError } from '../context.ts';
 import { assertEditable, publishStatus } from '../services/campaigns.ts';
 import { waRpc } from '../services/conversation-start.ts';
@@ -72,10 +72,23 @@ async function stats(ids: string[]) {
   return new Map(rows.map((r) => [r.campaignId, r as unknown as Record<string, number>]));
 }
 
-async function loadCampaign(workspaceId: string, id: string) {
-  const [c] = await db.select().from(campaigns).where(and(eq(campaigns.id, id), eq(campaigns.workspaceId, workspaceId)));
+async function assertChannel(me: AuthUser, channelId: string) {
+  if (!(await visibleChannelIds(me)).includes(channelId)) throw new HttpError(403, 'Channel tidak dapat diakses');
+}
+
+/** Kampanye mengikuti hak channel-nya: izin kampanye saja tidak membuka channel yang tidak boleh diakses user. */
+async function loadCampaign(me: AuthUser, id: string) {
+  const [c] = await db.select().from(campaigns).where(and(eq(campaigns.id, id), eq(campaigns.workspaceId, me.workspaceId)));
   if (!c) throw new HttpError(404, 'Kampanye tidak ditemukan');
+  await assertChannel(me, c.channelId);
   return c;
+}
+
+async function loadSequence(me: AuthUser, id: string) {
+  const [s] = await db.select().from(sequences).where(and(eq(sequences.id, id), eq(sequences.workspaceId, me.workspaceId)));
+  if (!s) throw new HttpError(404, 'Sequence tidak ditemukan');
+  await assertChannel(me, s.channelId);
+  return s;
 }
 
 /** Bangun daftar penerima dari audiens (kontak terfilter / baris CSV / grup). */
@@ -141,14 +154,14 @@ export { campaignBody };
 export async function campaignRoutes(app: FastifyInstance) {
   app.get('/campaigns', async (req) => {
     const me = requirePerm(req, 'campaigns.view');
-    const rows = await db.select().from(campaigns).where(eq(campaigns.workspaceId, me.workspaceId)).orderBy(desc(campaigns.createdAt)).limit(200);
+    const rows = await db.select().from(campaigns).where(and(eq(campaigns.workspaceId, me.workspaceId), inArray(campaigns.channelId, await visibleChannelIds(me)))).orderBy(desc(campaigns.createdAt)).limit(200);
     const st = await stats(rows.map((r) => r.id));
     return rows.map((r) => ({ ...r, stats: st.get(r.id) ?? {} }));
   });
 
   app.get('/campaigns/:id', async (req) => {
     const me = requirePerm(req, 'campaigns.view');
-    const c = await loadCampaign(me.workspaceId, (req.params as { id: string }).id);
+    const c = await loadCampaign(me, (req.params as { id: string }).id);
     const st = await stats([c.id]);
     const reasons = await db
       .select({ reason: campaignRecipients.skipReason, n: sql<number>`count(*)::int` })
@@ -168,15 +181,16 @@ export async function campaignRoutes(app: FastifyInstance) {
   app.post('/campaigns', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
     const body = campaignBody.parse(req.body);
-    if (!(await visibleChannelIds(me)).includes(body.channelId)) throw new HttpError(403, 'Channel tidak dapat diakses');
+    await assertChannel(me, body.channelId);
     return createCampaign(me.workspaceId, me.id, body);
   });
 
   app.patch('/campaigns/:id', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    const c = await loadCampaign(me.workspaceId, (req.params as { id: string }).id);
+    const c = await loadCampaign(me, (req.params as { id: string }).id);
     assertEditable(c);
     const body = campaignBody.partial().parse(req.body);
+    if (body.channelId !== undefined) await assertChannel(me, body.channelId);
     const { audience: aud, ...rest } = body;
     await db.update(campaigns).set({ ...rest, ...(rest.template !== undefined ? { template: rest.template ?? null } : {}) }).where(eq(campaigns.id, c.id));
     if (aud) {
@@ -188,7 +202,7 @@ export async function campaignRoutes(app: FastifyInstance) {
 
   app.post('/campaigns/:id/schedule', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    const c = await loadCampaign(me.workspaceId, (req.params as { id: string }).id);
+    const c = await loadCampaign(me, (req.params as { id: string }).id);
     assertEditable(c);
     const { scheduledAt } = z.object({ scheduledAt: z.iso.datetime({ offset: true }).nullable().optional() }).parse(req.body ?? {});
     const at = scheduledAt ? new Date(scheduledAt) : null;
@@ -203,7 +217,7 @@ export async function campaignRoutes(app: FastifyInstance) {
   ] as const) {
     app.post(`/campaigns/:id/${action}`, async (req) => {
       const me = requirePerm(req, 'campaigns.manage');
-      const c = await loadCampaign(me.workspaceId, (req.params as { id: string }).id);
+      const c = await loadCampaign(me, (req.params as { id: string }).id);
       if (!(from as readonly string[]).includes(c.status)) throw new HttpError(400, `Tidak dapat ${action} dari status ${c.status}`);
       await db.update(campaigns).set({ status: to, statusReason: action === 'pause' ? 'Dijeda manual' : null }).where(eq(campaigns.id, c.id));
       return { ok: true };
@@ -212,7 +226,7 @@ export async function campaignRoutes(app: FastifyInstance) {
 
   app.delete('/campaigns/:id', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    const c = await loadCampaign(me.workspaceId, (req.params as { id: string }).id);
+    const c = await loadCampaign(me, (req.params as { id: string }).id);
     if (!['draft', 'cancelled', 'completed'].includes(c.status)) throw new HttpError(400, 'Batalkan kampanye lebih dulu');
     await db.delete(campaigns).where(eq(campaigns.id, c.id));
     return { ok: true };
@@ -233,14 +247,15 @@ export async function campaignRoutes(app: FastifyInstance) {
     const q = z.object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }) }).parse(req.query);
     const from = new Date(q.from);
     const to = new Date(q.to);
+    const visible = await visibleChannelIds(me);
     const camp = await db
       .select()
       .from(campaigns)
-      .where(and(eq(campaigns.workspaceId, me.workspaceId), or(and(gte(campaigns.scheduledAt, from), lte(campaigns.scheduledAt, to)), and(gte(campaigns.startedAt, from), lte(campaigns.startedAt, to)))));
+      .where(and(eq(campaigns.workspaceId, me.workspaceId), inArray(campaigns.channelId, visible), or(and(gte(campaigns.scheduledAt, from), lte(campaigns.scheduledAt, to)), and(gte(campaigns.startedAt, from), lte(campaigns.startedAt, to)))));
     const posts = await db
       .select()
       .from(statusPosts)
-      .where(and(eq(statusPosts.workspaceId, me.workspaceId), or(and(gte(statusPosts.scheduledAt, from), lte(statusPosts.scheduledAt, to)), and(gte(statusPosts.postedAt, from), lte(statusPosts.postedAt, to)))));
+      .where(and(eq(statusPosts.workspaceId, me.workspaceId), inArray(statusPosts.channelId, visible), or(and(gte(statusPosts.scheduledAt, from), lte(statusPosts.scheduledAt, to)), and(gte(statusPosts.postedAt, from), lte(statusPosts.postedAt, to)))));
     return {
       items: [
         ...camp.map((c) => ({ type: 'campaign', id: c.id, title: c.name, at: c.scheduledAt ?? c.startedAt, status: c.status })),
@@ -260,7 +275,7 @@ export async function campaignRoutes(app: FastifyInstance) {
   });
   app.get('/sequences', async (req) => {
     const me = requirePerm(req, 'campaigns.view');
-    const rows = await db.select().from(sequences).where(eq(sequences.workspaceId, me.workspaceId)).orderBy(asc(sequences.name));
+    const rows = await db.select().from(sequences).where(and(eq(sequences.workspaceId, me.workspaceId), inArray(sequences.channelId, await visibleChannelIds(me)))).orderBy(asc(sequences.name));
     const counts = rows.length
       ? await db
           .select({ id: sequenceEnrollments.sequenceId, status: sequenceEnrollments.status, n: sql<number>`count(*)::int` })
@@ -272,25 +287,29 @@ export async function campaignRoutes(app: FastifyInstance) {
   });
   app.post('/sequences', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    const [row] = await db.insert(sequences).values({ ...seqBody.parse(req.body), workspaceId: me.workspaceId }).returning();
+    const body = seqBody.parse(req.body);
+    await assertChannel(me, body.channelId);
+    const [row] = await db.insert(sequences).values({ ...body, workspaceId: me.workspaceId }).returning();
     return row;
   });
   app.put('/sequences/:id', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    const [row] = await db.update(sequences).set(seqBody.parse(req.body)).where(and(eq(sequences.id, (req.params as { id: string }).id), eq(sequences.workspaceId, me.workspaceId))).returning();
-    if (!row) throw new HttpError(404, 'Sequence tidak ditemukan');
+    const s = await loadSequence(me, (req.params as { id: string }).id);
+    const body = seqBody.parse(req.body);
+    await assertChannel(me, body.channelId);
+    const [row] = await db.update(sequences).set(body).where(eq(sequences.id, s.id)).returning();
     return row;
   });
   app.delete('/sequences/:id', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    await db.delete(sequences).where(and(eq(sequences.id, (req.params as { id: string }).id), eq(sequences.workspaceId, me.workspaceId)));
+    const s = await loadSequence(me, (req.params as { id: string }).id);
+    await db.delete(sequences).where(eq(sequences.id, s.id));
     return { ok: true };
   });
   app.post('/sequences/:id/enroll', async (req) => {
     const me = requirePerm(req, 'campaigns.enroll');
     const { contactIds } = z.object({ contactIds: z.array(z.string()).min(1).max(5000) }).parse(req.body);
-    const [s] = await db.select().from(sequences).where(and(eq(sequences.id, (req.params as { id: string }).id), eq(sequences.workspaceId, me.workspaceId)));
-    if (!s) throw new HttpError(404, 'Sequence tidak ditemukan');
+    const s = await loadSequence(me, (req.params as { id: string }).id);
     const valid = await db.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.workspaceId, me.workspaceId), inArray(contacts.id, contactIds), await contactScope(me)));
     const nextAt = new Date(Date.now() + (s.steps[0]?.delayHours ?? 0) * 3600_000);
     if (valid.length) {
@@ -303,12 +322,12 @@ export async function campaignRoutes(app: FastifyInstance) {
   });
   app.get('/sequences/:id/enrollments', async (req) => {
     const me = requirePerm(req, 'campaigns.view');
+    const s = await loadSequence(me, (req.params as { id: string }).id);
     return db
       .select({ e: sequenceEnrollments, name: contacts.name, phone: contacts.phone })
       .from(sequenceEnrollments)
       .innerJoin(contacts, eq(contacts.id, sequenceEnrollments.contactId))
-      .innerJoin(sequences, eq(sequences.id, sequenceEnrollments.sequenceId))
-      .where(and(eq(sequenceEnrollments.sequenceId, (req.params as { id: string }).id), eq(sequences.workspaceId, me.workspaceId)))
+      .where(eq(sequenceEnrollments.sequenceId, s.id))
       .orderBy(desc(sequenceEnrollments.createdAt))
       .limit(500)
       .then((rows) => rows.map((r) => ({ ...r.e, name: r.name, phone: r.phone })));
@@ -317,7 +336,7 @@ export async function campaignRoutes(app: FastifyInstance) {
   // ── Status WhatsApp ───────────────────────────────────────────────────────
   app.get('/status-posts', async (req) => {
     const me = requirePerm(req, 'campaigns.view');
-    return db.select().from(statusPosts).where(eq(statusPosts.workspaceId, me.workspaceId)).orderBy(desc(statusPosts.createdAt)).limit(200);
+    return db.select().from(statusPosts).where(and(eq(statusPosts.workspaceId, me.workspaceId), inArray(statusPosts.channelId, await visibleChannelIds(me)))).orderBy(desc(statusPosts.createdAt)).limit(200);
   });
   app.post('/status-posts', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
@@ -333,6 +352,7 @@ export async function campaignRoutes(app: FastifyInstance) {
       .parse(req.body);
     const channel = await getChannel(body.channelId);
     if (!channel || channel.workspaceId !== me.workspaceId) throw new HttpError(404, 'Channel tidak ditemukan');
+    await assertChannel(me, channel.id);
     if (!CHANNEL_CAPABILITIES[channel.type].status) throw new HttpError(400, 'Status hanya tersedia di WhatsApp (Baileys) — ADR-0016');
     if (!body.scheduledAt && channel.connStatus !== 'connected') throw hintError(409, 'channel.wa_disconnected', { id: channel.id, name: channel.name });
     if (body.kind === 'text' && !body.text?.trim()) throw new HttpError(400, 'Teks status kosong');
@@ -348,7 +368,10 @@ export async function campaignRoutes(app: FastifyInstance) {
   });
   app.post('/status-posts/:id/cancel', async (req) => {
     const me = requirePerm(req, 'campaigns.manage');
-    await db.update(statusPosts).set({ status: 'cancelled' }).where(and(eq(statusPosts.id, (req.params as { id: string }).id), eq(statusPosts.workspaceId, me.workspaceId), eq(statusPosts.status, 'scheduled')));
+    const [p] = await db.select().from(statusPosts).where(and(eq(statusPosts.id, (req.params as { id: string }).id), eq(statusPosts.workspaceId, me.workspaceId)));
+    if (!p) throw new HttpError(404, 'Status tidak ditemukan');
+    await assertChannel(me, p.channelId);
+    await db.update(statusPosts).set({ status: 'cancelled' }).where(and(eq(statusPosts.id, p.id), eq(statusPosts.status, 'scheduled')));
     return { ok: true };
   });
 }

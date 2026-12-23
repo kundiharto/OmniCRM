@@ -24,7 +24,7 @@ const STATUS: Record<string, [string, string]> = {
   completed: ['Selesai', 'tone-slate'],
   cancelled: ['Dibatalkan', 'tone-red'],
 };
-const SKIP: Record<string, string> = { opted_out: 'Berhenti berlangganan (STOP)', no_consent: 'Belum setuju promosi', frequency_cap: 'Batas frekuensi mingguan', not_on_whatsapp: 'Tidak terdaftar di WhatsApp', duplicate: 'Duplikat', invalid_address: 'Nomor/email tidak valid' };
+const SKIP: Record<string, string> = { opted_out: 'Berhenti berlangganan (STOP)', hard_dnc: 'Berhenti dari semua pesan otomatis', no_consent: 'Belum setuju promosi', frequency_cap: 'Batas frekuensi mingguan', not_on_whatsapp: 'Tidak terdaftar di WhatsApp', duplicate: 'Duplikat', invalid_address: 'Nomor/email tidak valid' };
 
 export function CampaignsPage() {
   const tab = ({ isActive }: { isActive: boolean }) => `nav-item ${isActive ? 'nav-item-on' : 'nav-item-off'}`;

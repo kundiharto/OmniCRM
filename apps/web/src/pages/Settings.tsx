@@ -1,7 +1,7 @@
 import { Gate } from '../components/RouteGate';
 import { LiveChatSetup } from '../components/LiveChatSetup';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Activity, Megaphone, Truck, Bell, Database, Lock, Network, ShieldCheck, Archive, Code2, Route as RouteIcon, Wand2, ListPlus, KeyRound, ScrollText, Link2, MessageCircle, Phone, LogOut, MapPin, Plug, Plus, QrCode, RefreshCw, Send, Settings2, ShieldAlert, SlidersHorizontal, Trash2, Upload, UserRound, Users, X, Zap } from 'lucide-react';
+import { ArrowLeftRight, Building2, Activity, Megaphone, Truck, Bell, Database, Lock, Network, ShieldCheck, Archive, Code2, Route as RouteIcon, Wand2, ListPlus, KeyRound, ScrollText, Link2, MessageCircle, Phone, LogOut, MapPin, Plug, Plus, QrCode, RefreshCw, Send, Settings2, ShieldAlert, SlidersHorizontal, Trash2, Upload, UserRound, Users, X, Zap } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ContactSyncTab } from '../components/ContactSyncSettings';
@@ -18,6 +18,7 @@ import { UsersTab } from './org/Users';
 import { AddChannelModal, ChannelSetupModal } from '../components/ChannelConfig';
 import { LinksTab } from './Integrations';
 import { DeveloperTab } from './Developer';
+import { ErpSettingsTab } from './ErpSettings';
 import { CommerceSettingsTab } from './CommerceSettings';
 import { AdsSettingsTab } from './AdsSettings';
 import { WhatsAppManageTab } from './WhatsAppManage';
@@ -147,6 +148,11 @@ export function SettingsPage({ me }: { me: Me }) {
           </NavLink>
         )}
         {can(me, 'developers.manage') && (
+          <NavLink to="/settings/erp" className={tab}>
+            <Building2 size={16} /> ClickERP
+          </NavLink>
+        )}
+        {can(me, 'developers.manage') && (
           <NavLink to="/settings/integrations" className={tab}>
             <Code2 size={16} /> Developer
           </NavLink>
@@ -180,6 +186,7 @@ export function SettingsPage({ me }: { me: Me }) {
             <Route path="audit" element={<Gate me={me} to="/settings/audit"><AuditTab /></Gate>} />
             <Route path="commerce" element={<Gate me={me} to="/settings/commerce"><CommerceSettingsTab /></Gate>} />
             <Route path="ads" element={<Gate me={me} to="/settings/ads"><AdsSettingsTab /></Gate>} />
+            <Route path="erp" element={<Gate me={me} to="/settings/erp"><ErpSettingsTab /></Gate>} />
             <Route path="integrations" element={<Gate me={me} to="/settings/integrations"><DeveloperTab /></Gate>} />
           </Routes>
         </div>

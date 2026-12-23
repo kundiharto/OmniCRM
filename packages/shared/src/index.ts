@@ -341,3 +341,4 @@ export * from './profanity.ts';
 export * from './calls.ts';
 export * from './wa-business.ts';
 export * from './menu-index.ts';
+export * from './erp-panel.ts';
