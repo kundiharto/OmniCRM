@@ -208,8 +208,10 @@ describe('Qrisly: QRIS pembayaran pesanan', () => {
     assert.equal(seen.tiktok[0]!.token, `tt-${KEY}`);
     assert.equal(seen.tiktok[0]!.body.data[0].event, 'CompletePayment');
     assert.equal(seen.tiktok[0]!.body.event_source_id, 'crm-77');
-    const logs = await db.select().from(adConversions).where(eq(adConversions.workspaceId, ws));
-    assert.deepEqual(logs.map((l) => l.status).sort(), ['sent', 'sent']);
+    // Catatan ditulis setelah platform menjawab, jadi bisa sedikit lebih lambat dari permintaannya
+    const readLogs = () => db.select().from(adConversions).where(eq(adConversions.workspaceId, ws));
+    await until(async () => (await readLogs()).length >= 2);
+    assert.deepEqual((await readLogs()).map((l) => l.status).sort(), ['sent', 'sent']);
   });
 });
 
